@@ -5,6 +5,7 @@ from homeassistant.core import callback
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
+from .cycle_progress import cycle_start_date
 
 class TaskStatusSensor(SensorEntity):
     _attr_should_poll = False
@@ -39,6 +40,8 @@ class TaskStatusSensor(SensorEntity):
             "close_type": c.get("close_type", "manual"),
             "manual_completion_allowed": not history_invalid and (c.get("close_type", "manual") == "manual" or c.get("close_type", "").startswith("manual_or_")),
             **({"history_invalid": True} if history_invalid else {}),
+            "cycle_start": None if history_invalid else cycle_start_date(
+                c, (s.get("due_at_open") or s.get("due")) if s.get("open") else s.get("due")),
             "due": s.get("due"), "due_at_open": s.get("due_at_open"), "last_completed": s.get("last_completed"),
             "last_opened": s.get("last_opened"), "history": s.get("events", [])[-20:],
             "entity_warnings": warnings,
