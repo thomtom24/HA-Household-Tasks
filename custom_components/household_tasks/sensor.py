@@ -43,7 +43,7 @@ class TaskStatusSensor(SensorEntity):
             "cycle_start": None if history_invalid else cycle_start_date(
                 c, (s.get("due_at_open") or s.get("due")) if s.get("open") else s.get("due")),
             "due": s.get("due"), "due_at_open": s.get("due_at_open"), "last_completed": s.get("last_completed"),
-            "last_opened": s.get("last_opened"), "history": s.get("events", [])[-20:],
+            "last_opened": s.get("last_opened"), "history": s.get("events", [])[-50:],
             "entity_warnings": warnings,
             "has_entity_warning": bool(warnings),
         }
