@@ -52,3 +52,10 @@ def test_single_week_explicit_anchor_and_same_day_creation():
 def test_ordinal_weekday_same_day_creation():
     c = {"month_weekday": 0, "month_ordinal": "first"}
     assert module.monthly_weekday_schedule(dt("2026-12-07T14:00"), c, dt("2026-12-07T13:00"))[0] == dt("2026-12-07")
+
+
+def test_legacy_naive_fixed_schedule_tokens():
+    for kind, expected in (("monthly", "2027-01-07"), ("yearly", "2027-12-07")):
+        c = {"trigger_type": kind, "month_day": 7, "year_month": 12}
+        due, _ = module.fixed_schedule(dt("2026-12-07T14:00"), c, None, kind + ":2026-12-07T00:00:00")
+        assert due == dt(expected)
