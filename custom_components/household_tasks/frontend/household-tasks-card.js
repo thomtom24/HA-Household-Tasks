@@ -69,7 +69,10 @@ class HouseholdTasksCard extends HTMLElement {
       this.render();
     }
   }
-  getCardSize() { return 5; }
+  getCardSize() {
+    const height = this.getBoundingClientRect?.().height;
+    return height > 0 ? Math.max(1, Math.ceil(height / 50)) : 5;
+  }
   render() {
     if (!this._hass || !this.config) return;
     if (!this.shadowRoot) this.attachShadow({mode:'open'});
