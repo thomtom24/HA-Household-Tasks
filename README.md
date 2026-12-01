@@ -89,6 +89,22 @@ The card automatically discovers task status sensors. You do not need to list ta
 For step-by-step instructions, an example task, YAML resource setup, upgrade/rollback guidance and troubleshooting, see the [installation and upgrade guide](docs/installation.md).
 
 
+### Fixed scheduling improvements (0.9.0 beta.2)
+
+- Weekly: repeat every 1–120 weeks on the selected weekday. For intervals
+  greater than one week, supply a first occurrence date matching that weekday.
+  This date sets the phase; the task never opens before it, and a new task
+  does not inherit missed dates before creation. One-week schedules retain
+  their original behaviour and ignore the first occurrence field.
+- Monthly schedule (weekday): choose the first, second, third, fourth or last
+  occurrence of a weekday each month. The existing monthly day-of-month option
+  remains unchanged.
+- Both new schedules use local calendar dates, support early completion, and
+  retain a fixed cadence after late completion. Editing a task retains its
+  history and recalculates future occurrences.
+- The progress card shows the previous nominal scheduled boundary to the due
+  date, including variable-length monthly weekday cycles.
+
 ### Maintenance cycle progress card (0.9.0 beta)
 
 The optional **Household Tasks Progress** card displays the proportion of each
