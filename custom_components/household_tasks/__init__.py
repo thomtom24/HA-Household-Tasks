@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.setup import async_when_setup
 from homeassistant.util import dt as dt_util
-from .scheduling import fixed_schedule
+from .scheduling import fixed_schedule, monthly_weekday_schedule, multiweek_schedule
 from .date_rules import completion_due_date, offset_due_date, legacy_calendar_days
 from .const import DOMAIN, PLATFORMS, DEFAULTS
 from .dependencies import active_entity_ids, cyclic_entries
@@ -253,11 +253,18 @@ class Engine:
         integer_fields = {
             "completion": ("interval_days",), "weekly": ("weekday",),
             "monthly": ("month_day", "schedule_interval"),
+            "monthly_weekday": ("month_weekday",),
             "yearly": ("year_month", "month_day", "schedule_interval"),
             "date_entity": ("offset_days",),
         }
         for key in integer_fields.get(kind, ()):
             signature[key] = int(c.get(key, DEFAULTS[key]))
+        # Keep legacy signatures identical for ordinary weekly/monthly tasks.
+        if kind == "weekly" and int(c.get("week_interval", 1)) > 1:
+            signature["week_interval"] = int(c["week_interval"])
+            signature["week_first_date"] = c["week_first_date"]
+        if kind == "monthly_weekday":
+            signature["month_ordinal"] = c["month_ordinal"]
         if kind in ("numeric", "state", "calendar", "date_entity"):
             signature["trigger_entity"] = c.get("trigger_entity")
         if kind == "completion":
@@ -295,7 +302,7 @@ class Engine:
         else:
             state.pop("due_at_open", None)
             state.pop("due", None)
-        if signature["kind"] in ("weekly", "monthly", "yearly"):
+        if signature["kind"] in ("weekly", "monthly", "monthly_weekday", "yearly"):
             # Start changed fixed schedules on the edit date, not a past slot.
             state["schedule_anchor"] = local_midnight(now).isoformat()
         return True
@@ -643,6 +650,15 @@ class Engine:
                 s.get("completed_token"),
             )
             active = now >= due
+        elif kind == "monthly_weekday" or (kind == "weekly" and int(c.get("week_interval", 1)) > 1):
+            schedule = monthly_weekday_schedule if kind == "monthly_weekday" else multiweek_schedule
+            due, token = schedule(
+                now, c,
+                parse_dt(s.get("schedule_anchor")) or
+                (None if s.get("last_completed") else parse_dt(s.get("created"))),
+                s.get("completed_token"),
+            )
+            active = now >= due
         elif kind == "weekly":
             slot = now.replace(hour=0, minute=0, second=0, microsecond=0)
             slot -= timedelta(days=(slot.weekday() - int(c["weekday"])) % 7)
@@ -887,7 +903,7 @@ class Engine:
                 if self.completed_early_today(s, now):
                     raise ServiceValidationError("Task already completed early today")
                 kind = self.conf(entry)["trigger_type"]
-                if kind not in ("completion", "weekly", "monthly", "yearly"):
+                if kind not in ("completion", "weekly", "monthly", "monthly_weekday", "yearly"):
                     raise ServiceValidationError("Early completion is only supported for completion and fixed schedules")
                 if s.get("open"):
                     raise ServiceValidationError("Task is already open; use normal completion")
