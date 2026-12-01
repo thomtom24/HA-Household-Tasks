@@ -1,15 +1,16 @@
 """Multi-step task editor: only show settings relevant to selected rules."""
 import math
 import re
-from datetime import date
+from datetime import date, timedelta
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import valid_entity_id
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry as er, selector
 from .const import DOMAIN, DEFAULTS
 from .dependencies import cyclic_entries
 
-TRIGGERS = ["completion", "weekly", "monthly", "yearly", "calendar", "date_entity", "numeric", "state"]
+TRIGGERS = ["completion", "weekly", "monthly", "monthly_weekday", "yearly", "calendar", "date_entity", "numeric", "state"]
 CLOSES = ["manual", "entity_state", "entity_numeric", "calendar_end",
           "manual_or_entity_state", "manual_or_entity_numeric", "manual_or_calendar_end",
           "trigger_inactive", "manual_or_trigger_inactive"]
@@ -17,7 +18,8 @@ CLOSES = ["manual", "entity_state", "entity_numeric", "calendar_end",
 TRIGGER_LABELS = {
     "completion": "Time since last completion",
     "weekly": "Weekly schedule",
-    "monthly": "Monthly schedule",
+    "monthly": "Monthly schedule (day of month)",
+    "monthly_weekday": "Monthly schedule (weekday)",
     "yearly": "Yearly schedule",
     "calendar": "Calendar event",
     "date_entity": "Date from an entity",
@@ -118,7 +120,19 @@ def trigger_schema(d):
                 mode=selector.SelectSelectorMode.DROPDOWN))
         s[field("month_day", d.get("month_day", 1))] = whole_number(1, 31)
     elif kind == "weekly":
-        s[field("weekday", d.get("weekday", 0))] = whole_number(0, 6)
+        today = dt_util.now().date()
+        first = d.get("week_first_date") or (today + timedelta(days=(int(d.get("weekday", 0)) - today.weekday()) % 7)).isoformat()
+        s[field("week_first_date", first)] = selector.DateSelector()
+        s[field("week_interval", d.get("week_interval", 1))] = whole_number(1, 120)
+    elif kind == "monthly_weekday":
+        s[field("month_weekday", str(d.get("month_weekday", 0)))] = labelled_options({
+            str(i): day for i, day in enumerate(
+                ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
+        })
+        s[field("month_ordinal", d.get("month_ordinal", "first"))] = labelled_options({
+            "first": "First", "second": "Second", "third": "Third",
+            "fourth": "Fourth", "last": "Last"
+        })
     elif kind == "calendar":
         s[field("trigger_entity", d.get("trigger_entity", ""))] = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
         s[field("calendar_offset_days", d.get("calendar_offset_days", int(d.get("calendar_offset_hours", 24)) // 24))] = whole_number(0, 365)
@@ -167,6 +181,10 @@ class TaskSteps:
         if "calendar_offset_days" not in values and "calendar_offset_hours" in values:
             self.values["calendar_offset_days"] = int(values["calendar_offset_hours"]) // 24
         self.editing = editing
+        self._legacy_weekly = (editing and values.get('trigger_type') == 'weekly'
+                               and not values.get('week_first_date')
+                               and int(values.get('week_interval', 1)) == 1)
+        self._legacy_weekly_default = None
 
     def _cycle_error(self):
         """Check the complete proposed rule set, not stale wizard fields."""
@@ -235,6 +253,19 @@ class TaskSteps:
                     data["first_due_date"] = date.fromisoformat(str(data["first_due_date"])).isoformat()
                 except ValueError:
                     errors["first_due_date"] = "invalid_settings"
+            if self.values.get("trigger_type") == "weekly":
+                try:
+                    first = date.fromisoformat(str(data.get("week_first_date")))
+                    data["weekday"] = first.weekday()
+                    data["week_first_date"] = first.isoformat()
+                    if (self._legacy_weekly and data["week_interval"] == 1
+                            and first.weekday() == int(self.values.get("weekday", 0))
+                            and first.isoformat() == self._legacy_weekly_default):
+                        data["week_first_date"] = None
+                except (ValueError, TypeError):
+                    errors["week_first_date"] = "invalid_week_first_date"
+            if self.values.get("trigger_type") == "monthly_weekday":
+                data["month_weekday"] = int(data["month_weekday"])
             if errors:
                 return self.async_show_form(step_id="trigger_settings", data_schema=schema, errors=errors)
             self.values.update(data)
@@ -245,13 +276,16 @@ class TaskSteps:
             if self.values.get("trigger_type") == "calendar":
                 self.values["calendar_match"] = data.get("calendar_match") or ""
                 self.values.pop("calendar_offset_hours", None)
-            if self.values.get("trigger_type") in ("weekly", "monthly", "yearly"):
+            if self.values.get("trigger_type") in ("weekly", "monthly", "monthly_weekday", "yearly"):
                 self.values["hour"] = 0
                 self.values["minute"] = 0
             if self.values.get("trigger_type") == "monthly":
                 self.values["schedule_interval"] = 1
             return await self.async_step_close_choice()
-        return self.async_show_form(step_id="trigger_settings", data_schema=trigger_schema(self.values))
+        schema = trigger_schema(self.values)
+        if self._legacy_weekly and self.values.get("trigger_type") == "weekly":
+            self._legacy_weekly_default = next(key.default() for key in schema.schema if key.schema == "week_first_date")
+        return self.async_show_form(step_id="trigger_settings", data_schema=schema)
 
     async def async_step_close_choice(self, user_input=None):
         if user_input is not None:

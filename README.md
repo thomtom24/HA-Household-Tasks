@@ -88,12 +88,28 @@ The card automatically discovers task status sensors. You do not need to list ta
 
 For step-by-step instructions, an example task, YAML resource setup, upgrade/rollback guidance and troubleshooting, see the [installation and upgrade guide](docs/installation.md).
 
+
+### Fixed scheduling improvements (0.9.0 beta.2)
+
+- Weekly: choose a first occurrence date and repeat every 1–120 weeks.
+  The weekday is derived from the date. Tasks never open before the first
+  occurrence, and tasks created on their due date can open that day.
+  Existing weekly schedules retain their cadence.
+- Monthly schedule (weekday): choose the first, second, third, fourth or last
+  occurrence of a weekday each month. The existing monthly day-of-month option
+  remains unchanged.
+- Both new schedules use local calendar dates, support early completion, and
+  retain a fixed cadence after late completion. Editing a task retains its
+  history and recalculates future occurrences.
+
 ### Dashboard options
 
 | Setting | Values | Default |
 | --- | --- | --- |
 | `title` | Card heading | Household Tasks |
-| `upcoming_range` | `"7"`, `"14"`, `"month"`, `"all"` | `"all"` |
+| `upcoming_range` | `"7"`, `"14"`, `"30"`, `"all"` | `"all"` |
+| `upcoming_count` | 0 (All), or 1–1000 | 0 |
+| `history_events` | `all`, `opened`, `closed` | `all` |
 | `history_range` | `"7"`, `"14"`, `"30"`, `"90"`, `"all"` | `"30"` |
 
 Use the visual card editor where supported, or set options in YAML:
@@ -266,7 +282,7 @@ Household Tasks processes task data inside Home Assistant. It has no integration
 | Task names, categories, areas, entity references and rule settings | Home Assistant config entries, until the entry is removed. |
 | Task lifecycle timestamps, occurrence identifiers, rule signatures and completion records (including the authenticated HA account display name when available) | `.storage/household_tasks.history`; up to the latest 100 lifecycle events per task when new events are recorded. Calendar occurrence identifiers include event titles and start times, and rule signatures may include calendar filters or expected entity states. |
 | Calendar results | In-memory cache containing event start/end and summary/message only. Descriptions, locations, attendees and other provider metadata are not retained by the integration's cache. Fresh cache is reused for up to five minutes; during failures a cache may be consulted for display for less than 30 minutes. Expired entries are pruned during scheduler sweeps; unused calendar data is discarded when the last referencing task unloads. Responses invalidated during a request are discarded rather than trusted. |
-| Status and aggregate sensors | Task names, due dates, opening/completion times, recent history (up to 20 events, including completion display names where recorded), warnings and announcement text are exposed as Home Assistant entity states/attributes. |
+| Status and aggregate sensors | Task names, due dates, opening/completion times, recent history (up to 50 events, including completion display names where recorded), warnings and announcement text are exposed as Home Assistant entity states/attributes. |
 
 The history store requests Home Assistant's private-file mode on writes. It is not encrypted by the integration, and this does not protect data from administrators, privileged add-ons or backups. Existing file permissions depend on the platform and when the file is next written.
 

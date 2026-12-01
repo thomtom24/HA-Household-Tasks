@@ -86,7 +86,7 @@ def test_invalid_opening_settings_leave_values_unchanged(kind, data):
 
 @pytest.mark.parametrize("kind,data", [
     ("completion", {"interval_days": 3650}),
-    ("weekly", {"weekday": 6}),
+    ("weekly", {"week_first_date": "2026-12-06", "week_interval": 1}),
     ("monthly", {"month_day": 31}),
     ("yearly", {"schedule_interval": 120, "year_month": "2", "month_day": 29}),
     ("calendar", {"trigger_entity": "calendar.offline", "calendar_offset_days": 365}),
@@ -101,6 +101,8 @@ def test_valid_opening_settings_advance(kind, data):
         assert result["step_id"] == "close_choice"
         for key, value in data.items():
             assert flow.values[key] == value
+        if kind == "weekly":
+            assert flow.values["weekday"] == 6
     asyncio.run(scenario())
 
 
@@ -192,4 +194,31 @@ def test_optional_values_clear_after_real_schema_validation(kind, field, old, da
         assert field not in validated
         await flow.async_step_trigger_settings(validated)
         assert flow.values[field] == expected
+    asyncio.run(scenario())
+
+
+def test_legacy_weekly_edit_across_midnight(monkeypatch):
+    from datetime import datetime
+    from custom_components.household_tasks.config_flow import dt_util
+    async def scenario():
+        flow = make_flow({"trigger_type": "weekly", "weekday": 0}, True)
+        monkeypatch.setattr(dt_util, "now", lambda: datetime(2026, 12, 7, 23, 59))
+        await flow.async_step_trigger_settings()
+        monkeypatch.setattr(dt_util, "now", lambda: datetime(2026, 12, 8, 0, 1))
+        result = await flow.async_step_trigger_settings({"week_first_date": "2026-12-07", "week_interval": 1})
+        assert result["step_id"] == "close_choice"
+        assert flow.values["week_first_date"] is None
+    asyncio.run(scenario())
+
+
+def test_conversion_to_weekly_keeps_explicit_anchor(monkeypatch):
+    from datetime import datetime
+    from custom_components.household_tasks.config_flow import dt_util
+    async def scenario():
+        monkeypatch.setattr(dt_util, "now", lambda: datetime(2026, 12, 7))
+        flow = make_flow({"trigger_type": "completion"}, True)
+        await flow.async_step_trigger_choice({"trigger_type": "weekly"})
+        result = await flow.async_step_trigger_settings({"week_first_date": "2026-12-07", "week_interval": 1})
+        assert result["step_id"] == "close_choice"
+        assert flow.values["week_first_date"] == "2026-12-07"
     asyncio.run(scenario())
