@@ -1,6 +1,6 @@
 """Pure calendar recurrence calculations for fixed monthly/yearly schedules."""
 from calendar import monthrange
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 
 def fixed_schedule(now, config, created, completed_token=None):
@@ -63,3 +63,79 @@ def fixed_schedule(now, config, created, completed_token=None):
         slot = occurrence(period + interval)
         token = f"{kind}:{slot.isoformat()}"
     return slot, token
+
+
+def ordinal_weekday(year, month, weekday, ordinal):
+    """Return the day number of a first–fourth or last weekday."""
+    if not 0 <= weekday <= 6:
+        raise ValueError("Invalid weekday")
+    if ordinal == "last":
+        last = monthrange(year, month)[1]
+        return last - (date(year, month, last).weekday() - weekday) % 7
+    index = ("first", "second", "third", "fourth").index(ordinal)
+    return 1 + (weekday - date(year, month, 1).weekday()) % 7 + 7 * index
+
+
+def monthly_weekday_schedule(now, config, created, completed_token=None):
+    """Return an occurrence with a stable calendar-based token."""
+    kind = "monthly_weekday"
+    weekday = int(config["month_weekday"])
+    ordinal = config["month_ordinal"]
+
+    def occurrence(period):
+        year, month0 = divmod(period, 12)
+        month = month0 + 1
+        return now.replace(year=year, month=month,
+                           day=ordinal_weekday(year, month, weekday, ordinal),
+                           hour=0, minute=0, second=0, microsecond=0)
+
+    period = now.year * 12 + now.month - 1
+    slot = occurrence(period)
+    if slot > now:
+        period -= 1
+        slot = occurrence(period)
+    completed = None
+    if isinstance(completed_token, str) and completed_token.startswith(kind + ":"):
+        try:
+            completed = datetime.fromisoformat(completed_token[len(kind) + 1:])
+            if completed.tzinfo is None:
+                completed = completed.replace(tzinfo=now.tzinfo)
+        except ValueError:
+            pass
+    if completed is not None and completed >= slot:
+        period = completed.year * 12 + completed.month - 1
+        slot = occurrence(period)
+        if slot <= completed:
+            period += 1
+            slot = occurrence(period)
+    elif completed is None and created is not None and created > slot:
+        slot = occurrence(period + 1)
+    return slot, f"{kind}:{slot.isoformat()}"
+
+
+def multiweek_schedule(now, config, created, completed_token=None):
+    """Use the explicit first occurrence as the phase of a multi-week cycle."""
+    interval = int(config["week_interval"])
+    if not 2 <= interval <= 120:
+        raise ValueError("Invalid weekly interval")
+    first = date.fromisoformat(config["week_first_date"])
+    if first.weekday() != int(config["weekday"]):
+        raise ValueError("First occurrence must match weekday")
+    step = timedelta(weeks=interval)
+    # Local calendar dates preserve weekday and midnight across DST.
+    days = (now.date() - first).days
+    day = first + max(0, days // step.days) * step
+    completed = None
+    if isinstance(completed_token, str) and completed_token.startswith("weekly:"):
+        try:
+            completed = datetime.fromisoformat(completed_token[7:]).date()
+        except ValueError:
+            pass
+    if completed is not None and completed >= day:
+        day = first + (((completed - first).days // step.days) + 1) * step
+    elif completed is None and created is not None and day < created.date():
+        # Newly created/edited tasks do not inherit past occurrences.
+        day += ((created.date() - day).days + step.days - 1) // step.days * step
+    slot = now.replace(year=day.year, month=day.month, day=day.day,
+                       hour=0, minute=0, second=0, microsecond=0)
+    return slot, f"weekly:{slot.isoformat()}"
