@@ -51,6 +51,8 @@ def fixed_schedule(now, config, created, completed_token=None):
     if completed_token and completed_token.startswith(f"{kind}:"):
         try:
             completed_at = datetime.fromisoformat(completed_token[len(kind) + 1:])
+            if completed_at.tzinfo is None:
+                completed_at = completed_at.replace(tzinfo=now.tzinfo)
         except ValueError:
             pass
     if completed_at is not None and completed_at >= slot:
