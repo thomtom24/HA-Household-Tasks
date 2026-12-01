@@ -1180,11 +1180,6 @@ async def async_setup(hass: HomeAssistant, config):
             str(Path(__file__).parent / "frontend" / "household-tasks-card.js"),
             cache_headers=False,
         ),
-        StaticPathConfig(
-            "/household_tasks/household-tasks-progress-card.js",
-            str(Path(__file__).parent / "frontend" / "household-tasks-progress-card.js"),
-            cache_headers=False,
-        ),
     ])
     engine = Engine(hass)
     hass.data[DOMAIN] = engine
