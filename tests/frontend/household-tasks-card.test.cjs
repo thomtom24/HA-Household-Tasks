@@ -308,8 +308,10 @@ test('history is newest first, escaped, read-only and omits malformed events', (
     {action:hostile,at:'2026-01-02T12:00:00Z'},
     {action:'broken',at:'invalid'},null]}, {history_range:'all'}, 'closed');
   card.filter='history'; card.render();
-  assert.ok(root.innerHTML.indexOf('Completed early') < root.innerHTML.indexOf(encoded));
-  assert.ok(root.innerHTML.indexOf(encoded) < root.innerHTML.indexOf('Opened'));
+  const entries = root.innerHTML.split('<div class="task-list">')[1];
+  assert.ok(entries.includes('Completed early') && entries.includes(encoded) && entries.includes('Opened'));
+  assert.ok(entries.indexOf('Completed early') < entries.indexOf(encoded));
+  assert.ok(entries.indexOf(encoded) < entries.indexOf('Opened'));
   assert.ok(!root.innerHTML.includes('<img'));
   assert.ok(!root.innerHTML.includes('broken'));
   assert.ok(!root.innerHTML.includes('data-early='));
@@ -397,4 +399,27 @@ test('history dropdown stays mounted during live updates', () => {
   historyRange.onchange({target:{value:'7'}});
   assert.equal(card.historyRange,'7');
   assert.equal(writes,0);
+});
+
+test('history event filter selects opening or completion events independently', () => {
+  const at = new Date(Date.now()-3600000).toISOString();
+  const {card,root} = fixture({history:[
+    {action:'opened',at},{action:'reopened',at},{action:'completed',at,completed_by:'Manual actor'},
+    {action:'completed_early',at},{action:'auto_completed',at},{action:'skipped',at}
+  ]},{default_view:'history',history_events:'closed'},'closed');
+  const entries=()=>root.innerHTML.split('<div class="task-list">')[1];
+  assert.ok(entries().includes('Manual actor'));
+  assert.ok(entries().includes('Completed early'));
+  assert.ok(entries().includes('Automatically completed'));
+  assert.ok(!entries().includes('Opened'));
+  assert.ok(!entries().includes('Reopened'));
+  assert.ok(!entries().includes('Skipped'));
+  card.setConfig({default_view:'history',history_events:'opened'});
+  assert.ok(entries().includes('Opened'));
+  assert.ok(entries().includes('Reopened'));
+  assert.ok(!entries().includes('Manual actor'));
+  card.setConfig({default_view:'history',history_events:'all'});
+  assert.ok(entries().includes('Skipped'));
+  assert.ok(entries().includes('Manual actor'));
+  assert.ok(entries().includes('Opened'));
 });
