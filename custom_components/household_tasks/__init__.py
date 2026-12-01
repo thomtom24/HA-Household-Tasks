@@ -260,7 +260,7 @@ class Engine:
         for key in integer_fields.get(kind, ()):
             signature[key] = int(c.get(key, DEFAULTS[key]))
         # Keep legacy signatures identical for ordinary weekly/monthly tasks.
-        if kind == "weekly" and int(c.get("week_interval", 1)) > 1:
+        if kind == "weekly" and (int(c.get("week_interval", 1)) > 1 or c.get("week_first_date")):
             signature["week_interval"] = int(c["week_interval"])
             signature["week_first_date"] = c["week_first_date"]
         if kind == "monthly_weekday":
@@ -650,7 +650,7 @@ class Engine:
                 s.get("completed_token"),
             )
             active = now >= due
-        elif kind == "monthly_weekday" or (kind == "weekly" and int(c.get("week_interval", 1)) > 1):
+        elif kind == "monthly_weekday" or (kind == "weekly" and (int(c.get("week_interval", 1)) > 1 or c.get("week_first_date"))):
             schedule = monthly_weekday_schedule if kind == "monthly_weekday" else multiweek_schedule
             due, token = schedule(
                 now, c,
@@ -672,7 +672,7 @@ class Engine:
             elif not completed_slot:
                 anchor = parse_dt(s.get("schedule_anchor")) or (
                     parse_dt(s.get("created")) if s.get("last_completed") is None else None)
-                if anchor and anchor > slot:
+                if anchor and anchor.date() > slot.date():
                     slot += timedelta(days=7)
             due = slot
             token = "weekly:" + slot.isoformat()
