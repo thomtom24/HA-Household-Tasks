@@ -86,7 +86,7 @@ def test_invalid_opening_settings_leave_values_unchanged(kind, data):
 
 @pytest.mark.parametrize("kind,data", [
     ("completion", {"interval_days": 3650}),
-    ("weekly", {"weekday": 6}),
+    ("weekly", {"week_first_date": "2026-12-06", "week_interval": 1}),
     ("monthly", {"month_day": 31}),
     ("yearly", {"schedule_interval": 120, "year_month": "2", "month_day": 29}),
     ("calendar", {"trigger_entity": "calendar.offline", "calendar_offset_days": 365}),
@@ -101,6 +101,8 @@ def test_valid_opening_settings_advance(kind, data):
         assert result["step_id"] == "close_choice"
         for key, value in data.items():
             assert flow.values[key] == value
+        if kind == "weekly":
+            assert flow.values["weekday"] == 6
     asyncio.run(scenario())
 
 
