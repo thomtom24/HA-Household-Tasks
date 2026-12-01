@@ -7,6 +7,7 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character =>
 const asText = value => typeof value === 'string' ? value : '';
 const validTab = value => ['upcoming', 'history'].includes(value) ? value : 'open';
 const validRange = value => ['7', '14', 'month', 'all'].includes(value) ? value : 'all';
+const validHistoryEvents = value => ['opened','closed'].includes(value) ? value : 'all';
 const validHistoryRange = value => ['7', '14', '30', '90', 'all'].includes(value) ? value : '30';
 
 class HouseholdTasksCard extends HTMLElement {
@@ -19,6 +20,7 @@ class HouseholdTasksCard extends HTMLElement {
     this._defaultHistoryRange = defaultHistoryRange;
     const previous = this.config;
     this.config = config;
+    if (!previous || previous.history_events !== config.history_events) this.historyEvents = validHistoryEvents(config.history_events);
     if (!previous || previous.layout !== config.layout) this.compact = config.layout === 'compact';
     if (!previous || previous.default_view !== config.default_view || config.show_tabs === false) this.filter = validTab(config.default_view);
     if (!previous || previous.upcoming_count !== config.upcoming_count) this.upcomingCount = Math.max(0, Math.floor(Number(config.upcoming_count)||0));
@@ -27,7 +29,7 @@ class HouseholdTasksCard extends HTMLElement {
     this.render();
   }
   set hass(hass) { this._hass = hass; this.render(); }
-  static getStubConfig() { return { title: 'Household Tasks', upcoming_range: 'all', history_range: '30', layout:'standard', default_view:'open', show_title:true, show_tabs:true, show_buttons:true, show_filters:true, show_layout_toggle:true, upcoming_count:0 }; }
+  static getStubConfig() { return { title: 'Household Tasks', upcoming_range: 'all', history_range: '30', history_events:'all', layout:'standard', default_view:'open', show_title:true, show_tabs:true, show_buttons:true, show_filters:true, show_layout_toggle:true, upcoming_count:0 }; }
   static getConfigForm() {
     return {
       schema: [
@@ -40,12 +42,13 @@ class HouseholdTasksCard extends HTMLElement {
           {value:'7',label:'7 days'}, {value:'14',label:'14 days'},
           {value:'month',label:'1 month'}, {value:'all',label:'All'}
         ]}}},
+        {name:'history_events', selector:{select:{options:[{value:'all',label:'All events'},{value:'opened',label:'Opened only'},{value:'closed',label:'Closed only'}]}}},
         {name:'history_range', selector:{select:{options:[
           {value:'7',label:'7 days'}, {value:'14',label:'14 days'},
           {value:'30',label:'30 days'}, {value:'90',label:'90 days'}, {value:'all',label:'All available'}
         ]}}}
       ],
-      computeLabel: field => ({upcoming_range:'Default upcoming time range',history_range:'Default history time range',title:'Title',layout:'Default layout',default_view:'Default or fixed view',show_title:'Show title',show_tabs:'Show navigation tabs',show_buttons:'Show completion controls',show_filters:'Show filters',show_layout_toggle:'Show layout toggle',upcoming_count:'Maximum upcoming tasks (0 = unlimited)'})[field.name]
+      computeLabel: field => ({upcoming_range:'Default upcoming time range',history_range:'Default history time range',history_events:'Default history event filter',title:'Title',layout:'Default layout',default_view:'Default or fixed view',show_title:'Show title',show_tabs:'Show navigation tabs',show_buttons:'Show completion controls',show_filters:'Show filters',show_layout_toggle:'Show layout toggle',upcoming_count:'Maximum upcoming tasks (0 = unlimited)'})[field.name]
     };
   }
   async completeTask(button, entry, early) {
@@ -104,6 +107,8 @@ class HouseholdTasksCard extends HTMLElement {
     };
     const history = this.filter === 'history' ? tasks.flatMap(t=>t.history.filter(event=>{
       if (typeof event?.action !== 'string' || typeof event.at !== 'string') return false;
+      if (this.historyEvents === 'opened' && !['opened','reopened'].includes(event.action)) return false;
+      if (this.historyEvents === 'closed' && !['completed','completed_early','auto_completed'].includes(event.action)) return false;
       const date = new Date(event.at);
       if (!Number.isFinite(date.getTime()) || date > now) return false;
       return this.historyRange === 'all' || dayNumber(now) - dayNumber(date) < Number(this.historyRange);
@@ -202,7 +207,7 @@ class HouseholdTasksCard extends HTMLElement {
         <option value="30" ${this.historyRange === '30' ? 'selected' : ''}>Last 30 days</option>
         <option value="90" ${this.historyRange === '90' ? 'selected' : ''}>Last 90 days</option>
         <option value="all" ${this.historyRange === 'all' ? 'selected' : ''}>All available</option>
-      </select></div>` : ''}
+      </select><label for="history-events">Events</label><select id="history-events" aria-label="History event filter"><option value="all">All events</option><option value="opened">Opened only</option><option value="closed">Closed only</option></select></div>` : ''}
       <div class="alerts">${regions.alerts}</div>
       <div class="task-list">${regions.content}</div>
       </div></ha-card><style>.wrap{padding:16px}h2{margin:0 0 16px;font-size:20px}
@@ -245,6 +250,8 @@ class HouseholdTasksCard extends HTMLElement {
     this._lastTab = this.filter;
     this._lastRegions = regions;
     this.shadowRoot.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{this.filter=validTab(b.dataset.tab);this.render()});
+    const eventSelector=this.shadowRoot.querySelector('#history-events');
+    if(eventSelector){eventSelector.value=validHistoryEvents(this.historyEvents);eventSelector.onchange=()=>{this.historyEvents=validHistoryEvents(eventSelector.value);this.render();};}
     const historySelected = this.filter === 'history';
     const rangeSelector = this.shadowRoot.querySelector(historySelected ? '#history-range' : '#upcoming-range');
     if (rangeSelector) {
