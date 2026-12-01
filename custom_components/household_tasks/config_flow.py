@@ -181,6 +181,10 @@ class TaskSteps:
         if "calendar_offset_days" not in values and "calendar_offset_hours" in values:
             self.values["calendar_offset_days"] = int(values["calendar_offset_hours"]) // 24
         self.editing = editing
+        self._legacy_weekly = (editing and values.get('trigger_type') == 'weekly'
+                               and not values.get('week_first_date')
+                               and int(values.get('week_interval', 1)) == 1)
+        self._legacy_weekly_default = None
 
     def _cycle_error(self):
         """Check the complete proposed rule set, not stale wizard fields."""
@@ -254,12 +258,9 @@ class TaskSteps:
                     first = date.fromisoformat(str(data.get("week_first_date")))
                     data["weekday"] = first.weekday()
                     data["week_first_date"] = first.isoformat()
-                    if (self.values.get("week_first_date") is None
-                            and int(self.values.get("week_interval", 1)) == 1
-                            and data["week_interval"] == 1
+                    if (self._legacy_weekly and data["week_interval"] == 1
                             and first.weekday() == int(self.values.get("weekday", 0))
-                            and first.isoformat() == (dt_util.now().date() + timedelta(days=(first.weekday() - dt_util.now().date().weekday()) % 7)).isoformat()
-                            and getattr(self, "editing", False)):
+                            and first.isoformat() == self._legacy_weekly_default):
                         data["week_first_date"] = None
                 except (ValueError, TypeError):
                     errors["week_first_date"] = "invalid_week_first_date"
@@ -281,7 +282,10 @@ class TaskSteps:
             if self.values.get("trigger_type") == "monthly":
                 self.values["schedule_interval"] = 1
             return await self.async_step_close_choice()
-        return self.async_show_form(step_id="trigger_settings", data_schema=trigger_schema(self.values))
+        schema = trigger_schema(self.values)
+        if self._legacy_weekly and self.values.get("trigger_type") == "weekly":
+            self._legacy_weekly_default = next(key.default() for key in schema.schema if key.schema == "week_first_date")
+        return self.async_show_form(step_id="trigger_settings", data_schema=schema)
 
     async def async_step_close_choice(self, user_input=None):
         if user_input is not None:
