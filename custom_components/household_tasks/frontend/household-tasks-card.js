@@ -17,17 +17,25 @@ class HouseholdTasksCard extends HTMLElement {
     const defaultHistoryRange = validHistoryRange(String(config.history_range ?? '30'));
     if (this._defaultHistoryRange !== defaultHistoryRange) this.historyRange = defaultHistoryRange;
     this._defaultHistoryRange = defaultHistoryRange;
+    const previous = this.config;
     this.config = config;
+    if (!previous || previous.layout !== config.layout) this.compact = config.layout === 'compact';
+    if (!previous || previous.default_view !== config.default_view || config.show_tabs === false) this.filter = validTab(config.default_view);
+    if (!previous || previous.upcoming_count !== config.upcoming_count) this.upcomingCount = Math.max(0, Math.floor(Number(config.upcoming_count)||0));
     this.filter = validTab(this.filter);
     this.upcomingRange = validRange(this.upcomingRange);
     this.render();
   }
   set hass(hass) { this._hass = hass; this.render(); }
-  static getStubConfig() { return { title: 'Household Tasks', upcoming_range: 'all', history_range: '30' }; }
+  static getStubConfig() { return { title: 'Household Tasks', upcoming_range: 'all', history_range: '30', layout:'standard', default_view:'open', show_title:true, show_tabs:true, show_buttons:true, show_filters:true, show_layout_toggle:true, upcoming_count:0 }; }
   static getConfigForm() {
     return {
       schema: [
         {name:'title', selector:{text:{}}},
+        {name:'layout', selector:{select:{options:[{value:'standard',label:'Standard'},{value:'compact',label:'Compact'}]}}},
+        {name:'default_view', selector:{select:{options:[{value:'open',label:'Open'},{value:'upcoming',label:'Upcoming'},{value:'history',label:'History'}]}}},
+        ...['show_title','show_tabs','show_buttons','show_filters','show_layout_toggle'].map(name=>({name,selector:{boolean:{}}})),
+        {name:'upcoming_count',selector:{number:{min:0,max:1000,step:1,mode:'box'}}},
         {name:'upcoming_range', selector:{select:{options:[
           {value:'7',label:'7 days'}, {value:'14',label:'14 days'},
           {value:'month',label:'1 month'}, {value:'all',label:'All'}
@@ -37,7 +45,7 @@ class HouseholdTasksCard extends HTMLElement {
           {value:'30',label:'30 days'}, {value:'90',label:'90 days'}, {value:'all',label:'All available'}
         ]}}}
       ],
-      computeLabel: field => ({upcoming_range:'Default upcoming time range',history_range:'Default history time range',title:'Title'})[field.name]
+      computeLabel: field => ({upcoming_range:'Default upcoming time range',history_range:'Default history time range',title:'Title',layout:'Default layout',default_view:'Default or fixed view',show_title:'Show title',show_tabs:'Show navigation tabs',show_buttons:'Show completion controls',show_filters:'Show filters',show_layout_toggle:'Show layout toggle',upcoming_count:'Maximum upcoming tasks (0 = unlimited)'})[field.name]
     };
   }
   async completeTask(button, entry, early) {
@@ -118,7 +126,7 @@ class HouseholdTasksCard extends HTMLElement {
       return !Number.isNaN(due.getTime()) && due > now &&
         (this.upcomingRange === 'all' || dayNumber(due) <= endOfRange.getTime()/86400000);
     }).sort((a,b) => new Date(a.due) - new Date(b.due));
-    const visible = this.filter === 'upcoming' ? upcoming : tasks.filter(t=>t.state === 'open' || t.historyInvalid);
+    const visible = this.filter === 'upcoming' ? (this.upcomingCount > 0 ? upcoming.slice(0,this.upcomingCount) : upcoming) : tasks.filter(t=>t.state === 'open' || t.historyInvalid);
     const formatDateTime = date => {
       const locale = this._hass.locale || {};
 
@@ -175,17 +183,17 @@ class HouseholdTasksCard extends HTMLElement {
       alerts: errors.length ? `<div class="health-alert" role="status">⚠ ${errors.length} ${errors.length===1?'task needs':'tasks need'} attention<ul>${errors.map(item=>`<li><b>${escapeHtml(item.name)}</b><br>${escapeHtml(item.warnings.join('; '))}</li>`).join('')}</ul></div>` : '',
       content: this.filter === 'history' ? historyMarkup : (visible.length ? visible.map(t=>`<div class="task status-${status(t).key}"><div class="task-body"><div class="task-title"><b>${escapeHtml(t.name)}</b><span class="status-pill">${escapeHtml(status(t).label)}</span></div><small>${escapeHtml(t.category||'')}
       ${dueInfo(t)?' · '+escapeHtml(dueInfo(t)):''}</small>${t.warnings.length?`<small class="warning">⚠ ${escapeHtml(t.warnings.join('; '))}</small>`:''}</div>
-      ${t.manualAllowed && (t.state==='open' || (t.state==='closed' && ['completion','weekly','monthly','monthly_weekday','yearly'].includes(t.triggerType) && t.due))?`<button data-${t.state==='open'?'complete':'early'}="${escapeHtml(t.entry)}" ${(this._pending?.has(t.entry) || (t.state==='closed' && t.completedEarlyToday)) ? 'disabled aria-disabled="true"' : ''}>✓ ${t.state==='open'?'Done':(t.completedEarlyToday?'Completed today':'Complete early')}</button>`:''}</div>`).join(''):'<p>No tasks in this view.</p>')
+      ${this.config.show_buttons !== false && t.manualAllowed && (t.state==='open' || (t.state==='closed' && ['completion','weekly','monthly','monthly_weekday','yearly'].includes(t.triggerType) && t.due))?`<button data-${t.state==='open'?'complete':'early'}="${escapeHtml(t.entry)}" ${(this._pending?.has(t.entry) || (t.state==='closed' && t.completedEarlyToday)) ? 'disabled aria-disabled="true"' : ''} aria-label="${t.state==='open'?'Complete task':'Complete early'}" title="${t.state==='open'?'Complete task':'Complete early'}">✓ ${this.compact?'':t.state==='open'?'Done':(t.completedEarlyToday?'Completed today':'Complete early')}</button>`:''}</div>`).join(''):'<p>No tasks in this view.</p>')
     };
-    const markup = `<ha-card><div class="wrap"><h2>${regions.title}</h2>
-      <div class="tabs">${regions.tabs}</div>
-      ${this.filter === 'upcoming' ? `<div class="range-filter"><label for="upcoming-range">Show tasks due within</label>
+    const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button class="layout-toggle" aria-label="Switch layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
+      <div class="tabs" ${this.config.show_tabs===false?'hidden':''}>${regions.tabs}</div>
+      ${this.config.show_filters===false?'':this.filter === 'upcoming' ? `<div class="range-filter"><label for="upcoming-range">Show tasks due within</label>
       <select id="upcoming-range" aria-label="Upcoming task time range">
         <option value="7" ${this.upcomingRange === '7' ? 'selected' : ''}>7 days</option>
         <option value="14" ${this.upcomingRange === '14' ? 'selected' : ''}>14 days</option>
         <option value="month" ${this.upcomingRange === 'month' ? 'selected' : ''}>1 month</option>
         <option value="all" ${this.upcomingRange === 'all' ? 'selected' : ''}>All</option>
-      </select></div>` : this.filter === 'history' ? `<div class="range-filter"><label for="history-range">Show activity from</label>
+      </select><label for="upcoming-count">Maximum tasks</label><input id="upcoming-count" type="number" min="0" max="1000" value="${this.upcomingCount||0}" aria-label="Maximum upcoming tasks (0 = unlimited)"></div>` : this.filter === 'history' ? `<div class="range-filter"><label for="history-range">Show activity from</label>
       <select id="history-range" aria-label="History time range">
         <option value="7" ${this.historyRange === '7' ? 'selected' : ''}>Last 7 days</option>
         <option value="14" ${this.historyRange === '14' ? 'selected' : ''}>Last 14 days</option>
@@ -194,9 +202,9 @@ class HouseholdTasksCard extends HTMLElement {
         <option value="all" ${this.historyRange === 'all' ? 'selected' : ''}>All available</option>
       </select></div>` : ''}
       <div class="alerts">${regions.alerts}</div>
-      <div class="task-list">${regions.content}</div>
+      <div class="task-list">${regions.content}${this.filter==="upcoming"&&visible.length<upcoming.length?`<small>Showing ${visible.length} of ${upcoming.length} tasks</small>`:""}</div>
       </div></ha-card><style>.wrap{padding:16px}h2{margin:0 0 16px;font-size:20px}
-      .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tabs button,.task button{border:1px solid var(--divider-color);
+      .heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.heading h2{flex:1}.layout-toggle{margin-left:auto;min-width:44px;min-height:44px;border:0;background:none;color:var(--primary-text-color);font-size:22px;cursor:pointer}.tabs[hidden]{display:none}.compact{padding:12px}.compact .task{padding:3px 0;margin:0;border-left:0;border-radius:0;border-bottom:1px solid var(--divider-color);background:none;gap:8px;flex-wrap:nowrap}.compact .task:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--task-accent);flex-shrink:0}.compact .task-title b{font-weight:400}.compact .status-pill{display:none}.compact .task button{width:44px;min-height:44px;border:0;background:none;color:var(--primary-color);padding:0}.compact .task-body small{margin-top:0;font-size:11px}.range-filter input{width:65px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);padding:7px;border-radius:8px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tabs button,.task button{border:1px solid var(--divider-color);
       border-radius:8px;padding:9px;background:var(--card-background-color);color:var(--primary-text-color);cursor:pointer}
       .task{--task-accent:var(--primary-color,#2196f3);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;margin:8px 0;border-left:4px solid var(--task-accent);border-radius:9px;background:var(--secondary-background-color,rgba(127,127,127,.07))}
       .task-body{min-width:0;flex:1}.task-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.task-title b{overflow-wrap:anywhere}
@@ -219,7 +227,7 @@ class HouseholdTasksCard extends HTMLElement {
     const selectors = {title:'h2',tabs:'.tabs',alerts:'.alerts',content:'.task-list'};
     const nodes = Object.fromEntries(Object.entries(selectors).map(([key,selector]) =>
       [key,this.shadowRoot.querySelector(selector)]));
-    if (this._lastTab === this.filter && Object.values(nodes).every(Boolean)) {
+    if (false && this._lastTab === this.filter && Object.values(nodes).every(Boolean)) {
       for (const key of Object.keys(regions)) {
         if (this._lastRegions?.[key] !== regions[key]) nodes[key].innerHTML = regions[key];
       }
@@ -227,6 +235,10 @@ class HouseholdTasksCard extends HTMLElement {
       this.shadowRoot.innerHTML = markup;
     }
     this._lastMarkup = markup;
+    const toggle=this.shadowRoot.querySelector('.layout-toggle');
+    if(toggle) toggle.onclick=()=>{this.compact=!this.compact;this.render();};
+    const countInput=this.shadowRoot.querySelector('#upcoming-count');
+    if(countInput) countInput.onchange=()=>{this.upcomingCount=Math.max(0,Math.min(1000,Math.floor(Number(countInput.value)||0)));this.render();};
     this._lastTab = this.filter;
     this._lastRegions = regions;
     this.shadowRoot.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{this.filter=validTab(b.dataset.tab);this.render()});
