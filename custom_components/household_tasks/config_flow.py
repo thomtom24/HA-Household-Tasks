@@ -1,10 +1,11 @@
 """Multi-step task editor: only show settings relevant to selected rules."""
 import math
 import re
-from datetime import date
+from datetime import date, timedelta
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import valid_entity_id
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry as er, selector
 from .const import DOMAIN, DEFAULTS
 from .dependencies import cyclic_entries
@@ -119,9 +120,10 @@ def trigger_schema(d):
                 mode=selector.SelectSelectorMode.DROPDOWN))
         s[field("month_day", d.get("month_day", 1))] = whole_number(1, 31)
     elif kind == "weekly":
-        s[field("weekday", d.get("weekday", 0))] = whole_number(0, 6)
+        today = dt_util.now().date()
+        first = d.get("week_first_date") or (today + timedelta(days=(int(d.get("weekday", 0)) - today.weekday()) % 7)).isoformat()
+        s[field("week_first_date", first)] = selector.DateSelector()
         s[field("week_interval", d.get("week_interval", 1))] = whole_number(1, 120)
-        s[field("week_first_date", d.get("week_first_date"), False)] = selector.DateSelector()
     elif kind == "monthly_weekday":
         s[field("month_weekday", str(d.get("month_weekday", 0)))] = labelled_options({
             str(i): day for i, day in enumerate(
@@ -248,16 +250,19 @@ class TaskSteps:
                 except ValueError:
                     errors["first_due_date"] = "invalid_settings"
             if self.values.get("trigger_type") == "weekly":
-                if data["week_interval"] > 1:
-                    try:
-                        first = date.fromisoformat(str(data.get("week_first_date")))
-                        if first.weekday() != data["weekday"]:
-                            raise ValueError("First date must match weekday")
-                        data["week_first_date"] = first.isoformat()
-                    except (ValueError, TypeError):
-                        errors["week_first_date"] = "invalid_week_first_date"
-                else:
-                    data["week_first_date"] = None
+                try:
+                    first = date.fromisoformat(str(data.get("week_first_date")))
+                    data["weekday"] = first.weekday()
+                    data["week_first_date"] = first.isoformat()
+                    if (self.values.get("week_first_date") is None
+                            and int(self.values.get("week_interval", 1)) == 1
+                            and data["week_interval"] == 1
+                            and first.weekday() == int(self.values.get("weekday", 0))
+                            and first.isoformat() == (dt_util.now().date() + timedelta(days=(first.weekday() - dt_util.now().date().weekday()) % 7)).isoformat()
+                            and getattr(self, "editing", False)):
+                        data["week_first_date"] = None
+                except (ValueError, TypeError):
+                    errors["week_first_date"] = "invalid_week_first_date"
             if self.values.get("trigger_type") == "monthly_weekday":
                 data["month_weekday"] = int(data["month_weekday"])
             if errors:
