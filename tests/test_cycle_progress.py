@@ -32,3 +32,14 @@ def test_unknown_or_invalid():
     assert cycle_start_date({"trigger_type": "weekly"}, "bad") is None
     assert cycle_start_date({"trigger_type": "completion", "interval_days": 0},
                             "2026-11-30") is None
+
+
+def test_multiweek_and_monthly_weekday():
+    assert cycle_start_date({"trigger_type": "weekly", "week_interval": 3},
+                            "2026-12-28") == "2026-12-07"
+    assert cycle_start_date({"trigger_type": "monthly_weekday",
+                             "month_weekday": 0, "month_ordinal": "first"},
+                            "2027-01-04") == "2026-12-07"
+    assert cycle_start_date({"trigger_type": "monthly_weekday",
+                             "month_weekday": 4, "month_ordinal": "last"},
+                            "2027-01-29") == "2026-12-25"
