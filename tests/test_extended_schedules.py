@@ -39,3 +39,16 @@ def test_monthly_weekdays():
     assert module.ordinal_weekday(2027, 2, 0, "last") == 22
     assert module.ordinal_weekday(2027, 3, 0, "last") == 29
     assert module.ordinal_weekday(2027, 1, 4, "last") == 29
+
+
+def test_single_week_explicit_anchor_and_same_day_creation():
+    c = {"weekday": 0, "week_interval": 1, "week_first_date": "2026-12-07"}
+    assert module.multiweek_schedule(dt("2026-12-01"), c, None)[0] == dt("2026-12-07")
+    due, token = module.multiweek_schedule(dt("2026-12-07T14:00"), c, dt("2026-12-07T13:00"))
+    assert due == dt("2026-12-07")
+    assert module.multiweek_schedule(dt("2026-12-07T15:00"), c, None, token)[0] == dt("2026-12-14")
+
+
+def test_ordinal_weekday_same_day_creation():
+    c = {"month_weekday": 0, "month_ordinal": "first"}
+    assert module.monthly_weekday_schedule(dt("2026-12-07T14:00"), c, dt("2026-12-07T13:00"))[0] == dt("2026-12-07")
