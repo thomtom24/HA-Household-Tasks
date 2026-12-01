@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er, selector
 from .const import DOMAIN, DEFAULTS
 from .dependencies import cyclic_entries
 
-TRIGGERS = ["completion", "weekly", "monthly", "yearly", "calendar", "date_entity", "numeric", "state"]
+TRIGGERS = ["completion", "weekly", "monthly", "monthly_weekday", "yearly", "calendar", "date_entity", "numeric", "state"]
 CLOSES = ["manual", "entity_state", "entity_numeric", "calendar_end",
           "manual_or_entity_state", "manual_or_entity_numeric", "manual_or_calendar_end",
           "trigger_inactive", "manual_or_trigger_inactive"]
@@ -17,7 +17,8 @@ CLOSES = ["manual", "entity_state", "entity_numeric", "calendar_end",
 TRIGGER_LABELS = {
     "completion": "Time since last completion",
     "weekly": "Weekly schedule",
-    "monthly": "Monthly schedule",
+    "monthly": "Monthly schedule (day of month)",
+    "monthly_weekday": "Monthly schedule (weekday)",
     "yearly": "Yearly schedule",
     "calendar": "Calendar event",
     "date_entity": "Date from an entity",
@@ -119,6 +120,17 @@ def trigger_schema(d):
         s[field("month_day", d.get("month_day", 1))] = whole_number(1, 31)
     elif kind == "weekly":
         s[field("weekday", d.get("weekday", 0))] = whole_number(0, 6)
+        s[field("week_interval", d.get("week_interval", 1))] = whole_number(1, 120)
+        s[field("week_first_date", d.get("week_first_date"), False)] = selector.DateSelector()
+    elif kind == "monthly_weekday":
+        s[field("month_weekday", str(d.get("month_weekday", 0)))] = labelled_options({
+            str(i): day for i, day in enumerate(
+                ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
+        })
+        s[field("month_ordinal", d.get("month_ordinal", "first"))] = labelled_options({
+            "first": "First", "second": "Second", "third": "Third",
+            "fourth": "Fourth", "last": "Last"
+        })
     elif kind == "calendar":
         s[field("trigger_entity", d.get("trigger_entity", ""))] = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
         s[field("calendar_offset_days", d.get("calendar_offset_days", int(d.get("calendar_offset_hours", 24)) // 24))] = whole_number(0, 365)
@@ -235,6 +247,19 @@ class TaskSteps:
                     data["first_due_date"] = date.fromisoformat(str(data["first_due_date"])).isoformat()
                 except ValueError:
                     errors["first_due_date"] = "invalid_settings"
+            if self.values.get("trigger_type") == "weekly":
+                if data["week_interval"] > 1:
+                    try:
+                        first = date.fromisoformat(str(data.get("week_first_date")))
+                        if first.weekday() != data["weekday"]:
+                            raise ValueError("First date must match weekday")
+                        data["week_first_date"] = first.isoformat()
+                    except (ValueError, TypeError):
+                        errors["week_first_date"] = "invalid_week_first_date"
+                else:
+                    data["week_first_date"] = None
+            if self.values.get("trigger_type") == "monthly_weekday":
+                data["month_weekday"] = int(data["month_weekday"])
             if errors:
                 return self.async_show_form(step_id="trigger_settings", data_schema=schema, errors=errors)
             self.values.update(data)
@@ -245,7 +270,7 @@ class TaskSteps:
             if self.values.get("trigger_type") == "calendar":
                 self.values["calendar_match"] = data.get("calendar_match") or ""
                 self.values.pop("calendar_offset_hours", None)
-            if self.values.get("trigger_type") in ("weekly", "monthly", "yearly"):
+            if self.values.get("trigger_type") in ("weekly", "monthly", "monthly_weekday", "yearly"):
                 self.values["hour"] = 0
                 self.values["minute"] = 0
             if self.values.get("trigger_type") == "monthly":
