@@ -37,10 +37,11 @@ class HouseholdTasksProgressCard extends HTMLElement {
       {name:'title',selector:{text:{}}},
       {name:'entities',selector:{entity:{multiple:true,filter:[{domain:'sensor',integration:'household_tasks'}]}}},
       {name:'show_open',selector:{boolean:{}}},
+      {name:'max_items',selector:{number:{min:0,max:1000,step:1,mode:'box'}}},
       {name:'sort',selector:{select:{options:[
         {value:'progress',label:'Most due first'},{value:'name',label:'Task name'}
       ]}}}
-    ],computeLabel: field=>({title:'Title',entities:'Tasks (empty = all)',show_open:'Show open tasks',sort:'Sort by'})[field.name]};
+    ],computeLabel: field=>({title:'Title',entities:'Tasks (empty = all)',show_open:'Show open tasks',sort:'Sort by',max_items:'Maximum tasks (0 = unlimited)'})[field.name]};
   }
   setConfig(config) {
     this._config = {...config};
@@ -94,8 +95,10 @@ class HouseholdTasksProgressCard extends HTMLElement {
       const percent=clamp(elapsed/total*100);
       rows.push({id,name,open,percent,remaining,detail,warning:a.has_entity_warning===true});
     }
-    return rows.sort((a,b)=>config.sort==='name' ? a.name.localeCompare(b.name) :
+    rows.sort((a,b)=>config.sort==='name' ? a.name.localeCompare(b.name) :
       Number(b.open)-Number(a.open) || (b.percent??-1)-(a.percent??-1) || a.name.localeCompare(b.name));
+    const limit=Number(config.max_items);
+    return Number.isSafeInteger(limit) && limit>0 ? rows.slice(0,limit) : rows;
   }
   render() {
     if (!this._hass || !this._config) return;
