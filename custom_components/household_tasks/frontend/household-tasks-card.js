@@ -6,7 +6,8 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character =>
 }[character]));
 const asText = value => typeof value === 'string' ? value : '';
 const validTab = value => ['upcoming', 'history'].includes(value) ? value : 'open';
-const validRange = value => ['7', '14', 'month', 'all'].includes(value) ? value : 'all';
+const validCount = value => Number.isInteger(Number(value)) && Number(value)>=0 && Number(value)<=1000 ? Number(value) : 0;
+const validRange = value => ['7', '14', '30', 'month', 'all'].includes(value) ? value : 'all';
 const validHistoryEvents = value => ['opened','closed'].includes(value) ? value : 'all';
 const validHistoryRange = value => ['7', '14', '30', '90', 'all'].includes(value) ? value : '30';
 
@@ -23,7 +24,7 @@ class HouseholdTasksCard extends HTMLElement {
     if (!previous || previous.history_events !== config.history_events) this.historyEvents = validHistoryEvents(config.history_events);
     if (!previous || previous.layout !== config.layout) this.compact = config.layout === 'compact';
     if (!previous || previous.default_view !== config.default_view || config.show_tabs === false) this.filter = validTab(config.default_view);
-    if (!previous || previous.upcoming_count !== config.upcoming_count) this.upcomingCount = Math.max(0, Math.floor(Number(config.upcoming_count)||0));
+    if (!previous || previous.upcoming_count !== config.upcoming_count) this.upcomingCount = validCount(config.upcoming_count);
     this.filter = validTab(this.filter);
     this.upcomingRange = validRange(this.upcomingRange);
     this.render();
@@ -40,7 +41,7 @@ class HouseholdTasksCard extends HTMLElement {
         {name:'upcoming_count',selector:{number:{min:0,max:1000,step:1,mode:'box'}}},
         {name:'upcoming_range', selector:{select:{options:[
           {value:'7',label:'7 days'}, {value:'14',label:'14 days'},
-          {value:'month',label:'1 month'}, {value:'all',label:'All'}
+          {value:'30',label:'30 days'}, {value:'all',label:'All'}
         ]}}},
         {name:'history_events', selector:{select:{options:[{value:'all',label:'All events'},{value:'opened',label:'Opened only'},{value:'closed',label:'Closed only'}]}}},
         {name:'history_range', selector:{select:{options:[
@@ -186,21 +187,21 @@ class HouseholdTasksCard extends HTMLElement {
       <button data-tab="upcoming" aria-pressed="${this.filter === 'upcoming' ? 'true' : 'false'}">Upcoming (${upcoming.length})</button>
       <button data-tab="history" aria-pressed="${this.filter === 'history' ? 'true' : 'false'}">History</button>`,
       alerts: errors.length ? `<div class="health-alert" role="status">⚠ ${errors.length} ${errors.length===1?'task needs':'tasks need'} attention<ul>${errors.map(item=>`<li><b>${escapeHtml(item.name)}</b><br>${escapeHtml(item.warnings.join('; '))}</li>`).join('')}</ul></div>` : '',
-      content: this.filter === 'history' ? historyMarkup : (visible.length ? visible.map(t=>`<div class="task status-${status(t).key}"><div class="task-body"><div class="task-title"><b>${escapeHtml(t.name)}</b><span class="status-pill">${escapeHtml(status(t).label)}</span></div><small>${escapeHtml(t.category||'')}
+      content: this.filter === 'history' ? historyMarkup : (visible.length ? visible.map(t=>`<div class="task status-${status(t).key}" title="${escapeHtml(status(t).label)}"><div class="task-body"><div class="task-title"><b>${escapeHtml(t.name)}</b><span class="status-pill">${escapeHtml(status(t).label)}</span></div><small>${escapeHtml(t.category||'')}
       ${dueInfo(t)?' · '+escapeHtml(dueInfo(t)):''}</small>${t.warnings.length?`<small class="warning">⚠ ${escapeHtml(t.warnings.join('; '))}</small>`:''}</div>
       ${this.config.show_buttons !== false && t.manualAllowed && (t.state==='open' || (t.state==='closed' && ['completion','weekly','monthly','monthly_weekday','yearly'].includes(t.triggerType) && t.due))?`<button data-${t.state==='open'?'complete':'early'}="${escapeHtml(t.entry)}" ${(this._pending?.has(t.entry) || (t.state==='closed' && t.completedEarlyToday)) ? 'disabled aria-disabled="true"' : ''} aria-label="${t.state==='open'?'Complete task':'Complete early'}" title="${t.state==='open'?'Complete task':'Complete early'}">✓ ${this.compact?'':t.state==='open'?'Done':(t.completedEarlyToday?'Completed today':'Complete early')}</button>`:''}</div>`).join(''):'<p>No tasks in this view.</p>')
     };
     if(this.filter==='upcoming' && visible.length<upcoming.length) regions.content += `<small>Showing ${visible.length} of ${upcoming.length} tasks</small>`;
     const structure = JSON.stringify([this.upcomingCount>0&&![3,5,10,15,20].includes(this.upcomingCount)?this.upcomingCount:0,this.compact,this.config.show_title!==false,this.config.show_tabs!==false,this.config.show_filters!==false,this.config.show_layout_toggle!==false]);
-    const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button class="layout-toggle" aria-label="Switch layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
+    const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button id="layout-toggle" class="layout-toggle" aria-label="Switch layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
       <div class="tabs" ${this.config.show_tabs===false?'hidden':''}>${regions.tabs}</div>
       ${this.config.show_filters===false?'':this.filter === 'upcoming' ? `<div class="range-filter"><div class="filter-group"><label for="upcoming-range">Due within</label>
       <select id="upcoming-range" aria-label="Upcoming task time range">
         <option value="7" ${this.upcomingRange === '7' ? 'selected' : ''}>7 days</option>
         <option value="14" ${this.upcomingRange === '14' ? 'selected' : ''}>14 days</option>
-        <option value="month" ${this.upcomingRange === 'month' ? 'selected' : ''}>1 month</option>
+        <option value="30" ${this.upcomingRange === '30' ? 'selected' : ''}>30 days</option>${this.upcomingRange === 'month' ? '<option value="month" selected>1 month (legacy)</option>' : ''}
         <option value="all" ${this.upcomingRange === 'all' ? 'selected' : ''}>All</option>
-      </select></div><div class="filter-group"><label for="upcoming-count">Limit</label><select id="upcoming-count" aria-label="Maximum upcoming tasks"><option value="0">All</option>${[3,5,10,15,20,...(this.upcomingCount>0&&![3,5,10,15,20].includes(this.upcomingCount)?[this.upcomingCount]:[])].map(n=>`<option value="${n}">${n}</option>`).join('')}<option value="custom">Custom…</option></select></div></div>` : this.filter === 'history' ? `<div class="range-filter"><div class="filter-group"><label for="history-range">Period</label>
+      </select></div><div class="filter-group"><label for="upcoming-count">Limit</label><select id="upcoming-count" aria-label="Maximum upcoming tasks"><option value="0">All</option>${[3,5,10,15,20,...(validCount(this.config.upcoming_count)>0&&![3,5,10,15,20].includes(validCount(this.config.upcoming_count))?[validCount(this.config.upcoming_count)]:[])].map(n=>`<option value="${n}">${n}</option>`).join('')}</select></div></div>` : this.filter === 'history' ? `<div class="range-filter"><div class="filter-group"><label for="history-range">Period</label>
       <select id="history-range" aria-label="History time range">
         <option value="7" ${this.historyRange === '7' ? 'selected' : ''}>Last 7 days</option>
         <option value="14" ${this.historyRange === '14' ? 'selected' : ''}>Last 14 days</option>
@@ -228,7 +229,7 @@ class HouseholdTasksCard extends HTMLElement {
     const focused = this.shadowRoot.activeElement;
     const focusKey = focused?.dataset ? ['tab','complete','early'].find(key => focused.dataset[key] !== undefined) : undefined;
     const focusValue = focusKey ? focused.dataset[focusKey] : undefined;
-    const rangeFocused = focused?.id === 'upcoming-range' || focused?.id === 'history-range';
+    const focusId = ['upcoming-range','history-range','upcoming-count','history-events','layout-toggle'].includes(focused?.id) ? focused.id : null;
     // Keep the native range control mounted when task state changes. Replacing
     // its node closes the OS/browser popup, even if focus is restored.
     const selectors = {title:'h2',tabs:'.tabs',alerts:'.alerts',content:'.task-list'};
@@ -249,7 +250,7 @@ class HouseholdTasksCard extends HTMLElement {
     if(countInput){
       countInput.value=String(this.upcomingCount||0);
       countInput.onchange=()=>{
-        const raw=countInput.value==='custom'?globalThis.prompt('Maximum upcoming tasks (0 = unlimited)',String(this.upcomingCount||0)):countInput.value;
+        const raw=countInput.value;
         if(raw!==null && String(raw).trim() && Number.isInteger(Number(raw)) && Number(raw)>=0 && Number(raw)<=1000){
           this.upcomingCount=Number(raw);
           this.render();
@@ -286,7 +287,7 @@ class HouseholdTasksCard extends HTMLElement {
       };
     });
     // Match dataset values in JavaScript, never interpolate task IDs into selectors.
-    const replacement = rangeFocused ? rangeSelector : focusKey ?
+    const replacement = focusId ? this.shadowRoot.querySelector('#'+focusId) : focusKey ?
       Array.from(this.shadowRoot.querySelectorAll('[data-' + focusKey + ']'))
         .find(element => element.dataset[focusKey] === focusValue) : null;
     if (replacement && replacement !== focused && !replacement.disabled) replacement.focus?.({preventScroll:true});
