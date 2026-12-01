@@ -20,7 +20,6 @@
         "title": "Opening trigger settings",
         "data": {
           "interval_days": "Days after last completion",
-          "weekday": "Weekday (Monday = 0)",
           "hour": "Hour (24-hour clock)",
           "minute": "Minute",
           "trigger_entity": "Trigger entity",
@@ -36,7 +35,7 @@
           "first_due_date": "First due date (optional)",
           "calendar_offset_days": "Days before calendar event",
           "week_interval": "Repeat every (weeks)",
-          "week_first_date": "First occurrence (required for intervals over one week)",
+          "week_first_date": "First occurrence date",
           "month_weekday": "Weekday",
           "month_ordinal": "Occurrence in month"
         }
@@ -74,7 +73,7 @@
       "invalid_text": "Enter a non-blank value within the allowed length (names and categories: 128, states: 255, calendar filter: 512 characters).",
       "invalid_entity": "Select a valid Home Assistant entity ID.",
       "circular_dependency": "These rules create a circular dependency between household tasks. Change the opening or closing rule; aggregate task sensors cannot be used as task dependencies.",
-      "invalid_week_first_date": "Choose a first occurrence date matching the selected weekday when repeating every two or more weeks."
+      "invalid_week_first_date": "Choose a valid first occurrence date."
     },
     "abort": {
       "invalid_name": "The task name is invalid"
@@ -103,7 +102,6 @@
         "title": "Opening trigger settings",
         "data": {
           "interval_days": "Days after last completion",
-          "weekday": "Weekday (Monday = 0)",
           "hour": "Hour (24-hour clock)",
           "minute": "Minute",
           "trigger_entity": "Trigger entity",
@@ -119,7 +117,7 @@
           "first_due_date": "First due date (optional)",
           "calendar_offset_days": "Days before calendar event",
           "week_interval": "Repeat every (weeks)",
-          "week_first_date": "First occurrence (required for intervals over one week)",
+          "week_first_date": "First occurrence date",
           "month_weekday": "Weekday",
           "month_ordinal": "Occurrence in month"
         }
@@ -147,7 +145,7 @@
       "invalid_text": "Enter a non-blank value within the allowed length (names and categories: 128, states: 255, calendar filter: 512 characters).",
       "invalid_entity": "Select a valid Home Assistant entity ID.",
       "circular_dependency": "These rules create a circular dependency between household tasks. Change the opening or closing rule; aggregate task sensors cannot be used as task dependencies.",
-      "invalid_week_first_date": "Choose a first occurrence date matching the selected weekday when repeating every two or more weeks."
+      "invalid_week_first_date": "Choose a valid first occurrence date."
     }
   }
 }
