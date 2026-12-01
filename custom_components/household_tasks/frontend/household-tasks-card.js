@@ -191,23 +191,23 @@ class HouseholdTasksCard extends HTMLElement {
       ${this.config.show_buttons !== false && t.manualAllowed && (t.state==='open' || (t.state==='closed' && ['completion','weekly','monthly','monthly_weekday','yearly'].includes(t.triggerType) && t.due))?`<button data-${t.state==='open'?'complete':'early'}="${escapeHtml(t.entry)}" ${(this._pending?.has(t.entry) || (t.state==='closed' && t.completedEarlyToday)) ? 'disabled aria-disabled="true"' : ''} aria-label="${t.state==='open'?'Complete task':'Complete early'}" title="${t.state==='open'?'Complete task':'Complete early'}">✓ ${this.compact?'':t.state==='open'?'Done':(t.completedEarlyToday?'Completed today':'Complete early')}</button>`:''}</div>`).join(''):'<p>No tasks in this view.</p>')
     };
     if(this.filter==='upcoming' && visible.length<upcoming.length) regions.content += `<small>Showing ${visible.length} of ${upcoming.length} tasks</small>`;
-    const structure = JSON.stringify([this.compact,this.config.show_title!==false,this.config.show_tabs!==false,this.config.show_filters!==false,this.config.show_layout_toggle!==false]);
+    const structure = JSON.stringify([this.upcomingCount>0&&![3,5,10,15,20].includes(this.upcomingCount)?this.upcomingCount:0,this.compact,this.config.show_title!==false,this.config.show_tabs!==false,this.config.show_filters!==false,this.config.show_layout_toggle!==false]);
     const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button class="layout-toggle" aria-label="Switch layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
       <div class="tabs" ${this.config.show_tabs===false?'hidden':''}>${regions.tabs}</div>
-      ${this.config.show_filters===false?'':this.filter === 'upcoming' ? `<div class="range-filter"><label for="upcoming-range">Show tasks due within</label>
+      ${this.config.show_filters===false?'':this.filter === 'upcoming' ? `<div class="range-filter"><div class="filter-group"><label for="upcoming-range">Due within</label>
       <select id="upcoming-range" aria-label="Upcoming task time range">
         <option value="7" ${this.upcomingRange === '7' ? 'selected' : ''}>7 days</option>
         <option value="14" ${this.upcomingRange === '14' ? 'selected' : ''}>14 days</option>
         <option value="month" ${this.upcomingRange === 'month' ? 'selected' : ''}>1 month</option>
         <option value="all" ${this.upcomingRange === 'all' ? 'selected' : ''}>All</option>
-      </select><label for="upcoming-count">Maximum tasks</label><input id="upcoming-count" type="number" min="0" max="1000" value="${this.upcomingCount||0}" aria-label="Maximum upcoming tasks (0 = unlimited)"></div>` : this.filter === 'history' ? `<div class="range-filter"><label for="history-range">Show activity from</label>
+      </select></div><div class="filter-group"><label for="upcoming-count">Limit</label><select id="upcoming-count" aria-label="Maximum upcoming tasks"><option value="0">All</option>${[3,5,10,15,20,...(this.upcomingCount>0&&![3,5,10,15,20].includes(this.upcomingCount)?[this.upcomingCount]:[])].map(n=>`<option value="${n}">${n}</option>`).join('')}<option value="custom">Custom…</option></select></div></div>` : this.filter === 'history' ? `<div class="range-filter"><div class="filter-group"><label for="history-range">Period</label>
       <select id="history-range" aria-label="History time range">
         <option value="7" ${this.historyRange === '7' ? 'selected' : ''}>Last 7 days</option>
         <option value="14" ${this.historyRange === '14' ? 'selected' : ''}>Last 14 days</option>
         <option value="30" ${this.historyRange === '30' ? 'selected' : ''}>Last 30 days</option>
         <option value="90" ${this.historyRange === '90' ? 'selected' : ''}>Last 90 days</option>
         <option value="all" ${this.historyRange === 'all' ? 'selected' : ''}>All available</option>
-      </select><label for="history-events">Events</label><select id="history-events" aria-label="History event filter"><option value="all">All events</option><option value="opened">Opened only</option><option value="closed">Closed only</option></select></div>` : ''}
+      </select></div><div class="filter-group"><label for="history-events">Events</label><select id="history-events" aria-label="History event filter"><option value="all">All events</option><option value="opened">Opened only</option><option value="closed">Closed only</option></select></div></div>` : ''}
       <div class="alerts">${regions.alerts}</div>
       <div class="task-list">${regions.content}</div>
       </div></ha-card><style>.wrap{padding:16px}h2{margin:0 0 16px;font-size:20px}
@@ -221,7 +221,7 @@ class HouseholdTasksCard extends HTMLElement {
       .status-warning{--task-accent:var(--warning-color,#e5a100)}
       .tabs button[aria-pressed="true"]{border-color:var(--primary-color)}
       .range-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
-      .range-filter label{font-size:13px;color:var(--secondary-text-color)}
+      .filter-group{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;max-width:100%}.filter-group label{white-space:nowrap}.range-filter label{font-size:13px;color:var(--secondary-text-color)}
       .range-filter select{background:var(--card-background-color);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:8px;padding:7px 10px;font:inherit}
       .task button{flex-shrink:0;min-height:44px}button:focus-visible,select:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}@media(max-width:420px){.task{flex-wrap:wrap}.task button{width:100%}}.task button:disabled{opacity:.55;cursor:default}.health-alert,.warning{color:var(--warning-color,#c77b00)}.health-alert ul{margin:6px 0 0;padding-inline-start:20px}.health-alert li{margin:4px 0;overflow-wrap:anywhere}.health-alert{margin:8px 0;padding:8px;border:1px solid currentColor;border-radius:8px;font-size:13px}small{display:block;color:var(--secondary-text-color);margin-top:4px}</style>`;
     if (markup === this._lastMarkup) return;
@@ -246,7 +246,18 @@ class HouseholdTasksCard extends HTMLElement {
     const toggle=this.shadowRoot.querySelector('.layout-toggle');
     if(toggle) toggle.onclick=()=>{this.compact=!this.compact;this.render();};
     const countInput=this.shadowRoot.querySelector('#upcoming-count');
-    if(countInput) countInput.onchange=()=>{this.upcomingCount=Math.max(0,Math.min(1000,Math.floor(Number(countInput.value)||0)));this.render();};
+    if(countInput){
+      countInput.value=String(this.upcomingCount||0);
+      countInput.onchange=()=>{
+        const raw=countInput.value==='custom'?globalThis.prompt('Maximum upcoming tasks (0 = unlimited)',String(this.upcomingCount||0)):countInput.value;
+        if(raw!==null && String(raw).trim() && Number.isInteger(Number(raw)) && Number(raw)>=0 && Number(raw)<=1000){
+          this.upcomingCount=Number(raw);
+          this.render();
+        }
+        const current=this.shadowRoot.querySelector('#upcoming-count');
+        if(current) current.value=String(this.upcomingCount||0);
+      };
+    }
     this._lastTab = this.filter;
     this._lastRegions = regions;
     this.shadowRoot.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{this.filter=validTab(b.dataset.tab);this.render()});
