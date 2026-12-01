@@ -102,67 +102,13 @@ For step-by-step instructions, an example task, YAML resource setup, upgrade/rol
 - Both new schedules use local calendar dates, support early completion, and
   retain a fixed cadence after late completion. Editing a task retains its
   history and recalculates future occurrences.
-- The progress card shows the previous nominal scheduled boundary to the due
-  date, including variable-length monthly weekday cycles.
-
-### Maintenance cycle progress card (0.9.0 beta)
-
-The optional **Household Tasks Progress** card displays the proportion of each
-maintenance cycle that has elapsed, with remaining days or usage units. It
-does not change the scheduler or reset counters.
-
-Register an additional JavaScript module resource:
-`/household_tasks/household-tasks-progress-card.js`, then refresh the frontend
-and add **Household Tasks Progress** through the dashboard card picker, or use:
-
-```yaml
-type: custom:household-tasks-progress-card
-title: Household maintenance cycles
-show_open: true
-sort: progress
-```
-
-All discoverable tasks with a known cycle are shown by default. Select task
-status sensors with the visual editor or optional `entities` list. Sort by
-`progress` (open tasks first, then greatest percentage elapsed) or `name`.
-Set `show_open: false` to hide open tasks. Bars are green below 60%, amber at
-60–79%, and red at 80% or above or when the task is open. Bars fill toward
-100%; overdue tasks remain full. Days follow the Home Assistant local date,
-not elapsed 24-hour periods.
-
-For fixed weekly, monthly and yearly schedules, the interval starts at the
-previous nominal scheduled date, not the actual completion date. For
-completion-relative schedules it starts one configured interval before the
-due date (including the initial manually chosen due date). The card omits
-calendar, date-entity, state and numeric tasks without an explicit usage source
-because their next cycle length cannot be inferred.
-
-Optional usage-based progress (YAML only):
-
-```yaml
-type: custom:household-tasks-progress-card
-usage:
-  - task: sensor.clean_dishwasher_filter_status
-    entity: sensor.dishwasher_cycles_since_clean
-    target: 30
-    unit: cycles
-```
-
-Replace these example entity IDs with your own. The usage sensor must report
-non-negative usage **since maintenance**, not lifetime usage; maintain this
-using a template, counter, utility meter or automation. Configure the same
-numeric threshold in the actual Household Tasks task to open it. The card is
-read-only and does not reset the usage sensor on task completion. An
-unavailable or invalid usage reading is shown as unavailable, not as zero.
-Remove only the new card/resource to stop using it; existing cards continue
-to work. Back up Home Assistant before testing a prerelease.
 
 ### Dashboard options
 
 | Setting | Values | Default |
 | --- | --- | --- |
 | `title` | Card heading | Household Tasks |
-| `upcoming_range` | `"7"`, `"14"`, `"month"`, `"all"` | `"all"` |
+| `upcoming_range` | `"7"`, `"14"`, `"30"`, `"all"` | `"all"` |
 | `history_range` | `"7"`, `"14"`, `"30"`, `"90"`, `"all"` | `"30"` |
 
 Use the visual card editor where supported, or set options in YAML:
