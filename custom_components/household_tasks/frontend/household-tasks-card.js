@@ -185,6 +185,8 @@ class HouseholdTasksCard extends HTMLElement {
       ${dueInfo(t)?' · '+escapeHtml(dueInfo(t)):''}</small>${t.warnings.length?`<small class="warning">⚠ ${escapeHtml(t.warnings.join('; '))}</small>`:''}</div>
       ${this.config.show_buttons !== false && t.manualAllowed && (t.state==='open' || (t.state==='closed' && ['completion','weekly','monthly','monthly_weekday','yearly'].includes(t.triggerType) && t.due))?`<button data-${t.state==='open'?'complete':'early'}="${escapeHtml(t.entry)}" ${(this._pending?.has(t.entry) || (t.state==='closed' && t.completedEarlyToday)) ? 'disabled aria-disabled="true"' : ''} aria-label="${t.state==='open'?'Complete task':'Complete early'}" title="${t.state==='open'?'Complete task':'Complete early'}">✓ ${this.compact?'':t.state==='open'?'Done':(t.completedEarlyToday?'Completed today':'Complete early')}</button>`:''}</div>`).join(''):'<p>No tasks in this view.</p>')
     };
+    if(this.filter==='upcoming' && visible.length<upcoming.length) regions.content += `<small>Showing ${visible.length} of ${upcoming.length} tasks</small>`;
+    const structure = JSON.stringify([this.compact,this.config.show_title!==false,this.config.show_tabs!==false,this.config.show_filters!==false,this.config.show_layout_toggle!==false]);
     const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button class="layout-toggle" aria-label="Switch layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
       <div class="tabs" ${this.config.show_tabs===false?'hidden':''}>${regions.tabs}</div>
       ${this.config.show_filters===false?'':this.filter === 'upcoming' ? `<div class="range-filter"><label for="upcoming-range">Show tasks due within</label>
@@ -202,7 +204,7 @@ class HouseholdTasksCard extends HTMLElement {
         <option value="all" ${this.historyRange === 'all' ? 'selected' : ''}>All available</option>
       </select></div>` : ''}
       <div class="alerts">${regions.alerts}</div>
-      <div class="task-list">${regions.content}${this.filter==="upcoming"&&visible.length<upcoming.length?`<small>Showing ${visible.length} of ${upcoming.length} tasks</small>`:""}</div>
+      <div class="task-list">${regions.content}</div>
       </div></ha-card><style>.wrap{padding:16px}h2{margin:0 0 16px;font-size:20px}
       .heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.heading h2{flex:1}.layout-toggle{margin-left:auto;min-width:44px;min-height:44px;border:0;background:none;color:var(--primary-text-color);font-size:22px;cursor:pointer}.tabs[hidden]{display:none}.compact{padding:12px}.compact .task{padding:3px 0;margin:0;border-left:0;border-radius:0;border-bottom:1px solid var(--divider-color);background:none;gap:8px;flex-wrap:nowrap}.compact .task:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--task-accent);flex-shrink:0}.compact .task-title b{font-weight:400}.compact .status-pill{display:none}.compact .task button{width:44px;min-height:44px;border:0;background:none;color:var(--primary-color);padding:0}.compact .task-body small{margin-top:0;font-size:11px}.range-filter input{width:65px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);padding:7px;border-radius:8px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tabs button,.task button{border:1px solid var(--divider-color);
       border-radius:8px;padding:9px;background:var(--card-background-color);color:var(--primary-text-color);cursor:pointer}
@@ -227,13 +229,14 @@ class HouseholdTasksCard extends HTMLElement {
     const selectors = {title:'h2',tabs:'.tabs',alerts:'.alerts',content:'.task-list'};
     const nodes = Object.fromEntries(Object.entries(selectors).map(([key,selector]) =>
       [key,this.shadowRoot.querySelector(selector)]));
-    if (false && this._lastTab === this.filter && Object.values(nodes).every(Boolean)) {
+    if (this._lastStructure === structure && this._lastTab === this.filter && Object.entries(nodes).every(([key,node])=>key==='title' && this.config.show_title===false || Boolean(node))) {
       for (const key of Object.keys(regions)) {
-        if (this._lastRegions?.[key] !== regions[key]) nodes[key].innerHTML = regions[key];
+        if (nodes[key] && this._lastRegions?.[key] !== regions[key]) nodes[key].innerHTML = regions[key];
       }
     } else {
       this.shadowRoot.innerHTML = markup;
     }
+    this._lastStructure = structure;
     this._lastMarkup = markup;
     const toggle=this.shadowRoot.querySelector('.layout-toggle');
     if(toggle) toggle.onclick=()=>{this.compact=!this.compact;this.render();};
