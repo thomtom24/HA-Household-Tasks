@@ -34,7 +34,11 @@
           "year_month": "Month",
           "month_day": "Day of month",
           "first_due_date": "First due date (optional)",
-          "calendar_offset_days": "Days before calendar event"
+          "calendar_offset_days": "Days before calendar event",
+          "week_interval": "Repeat every (weeks)",
+          "week_first_date": "First occurrence (required for intervals over one week)",
+          "month_weekday": "Weekday",
+          "month_ordinal": "Occurrence in month"
         }
       },
       "close_choice": {
@@ -69,7 +73,8 @@
       "invalid_task_name": "Enter an internal name of 1–128 characters containing at least one ASCII letter or digit.",
       "invalid_text": "Enter a non-blank value within the allowed length (names and categories: 128, states: 255, calendar filter: 512 characters).",
       "invalid_entity": "Select a valid Home Assistant entity ID.",
-      "circular_dependency": "These rules create a circular dependency between household tasks. Change the opening or closing rule; aggregate task sensors cannot be used as task dependencies."
+      "circular_dependency": "These rules create a circular dependency between household tasks. Change the opening or closing rule; aggregate task sensors cannot be used as task dependencies.",
+      "invalid_week_first_date": "Choose a first occurrence date matching the selected weekday when repeating every two or more weeks."
     },
     "abort": {
       "invalid_name": "The task name is invalid"
@@ -112,7 +117,11 @@
           "year_month": "Month",
           "month_day": "Day of month",
           "first_due_date": "First due date (optional)",
-          "calendar_offset_days": "Days before calendar event"
+          "calendar_offset_days": "Days before calendar event",
+          "week_interval": "Repeat every (weeks)",
+          "week_first_date": "First occurrence (required for intervals over one week)",
+          "month_weekday": "Weekday",
+          "month_ordinal": "Occurrence in month"
         }
       },
       "close_choice": {
@@ -137,7 +146,8 @@
       "invalid_task_name": "Enter an internal name of 1–128 characters containing at least one ASCII letter or digit.",
       "invalid_text": "Enter a non-blank value within the allowed length (names and categories: 128, states: 255, calendar filter: 512 characters).",
       "invalid_entity": "Select a valid Home Assistant entity ID.",
-      "circular_dependency": "These rules create a circular dependency between household tasks. Change the opening or closing rule; aggregate task sensors cannot be used as task dependencies."
+      "circular_dependency": "These rules create a circular dependency between household tasks. Change the opening or closing rule; aggregate task sensors cannot be used as task dependencies.",
+      "invalid_week_first_date": "Choose a first occurrence date matching the selected weekday when repeating every two or more weeks."
     }
   }
 }
