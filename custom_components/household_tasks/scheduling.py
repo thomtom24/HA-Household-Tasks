@@ -59,7 +59,7 @@ def fixed_schedule(now, config, created, completed_token=None):
             slot = occurrence(period)
     token = f"{kind}:{slot.isoformat()}"
     if (completed_token == token or
-            (created is not None and created > slot and completed_token is None)):
+            (created is not None and created.date() > slot.date() and completed_token is None)):
         slot = occurrence(period + interval)
         token = f"{kind}:{slot.isoformat()}"
     return slot, token
@@ -108,7 +108,7 @@ def monthly_weekday_schedule(now, config, created, completed_token=None):
         if slot <= completed:
             period += 1
             slot = occurrence(period)
-    elif completed is None and created is not None and created > slot:
+    elif completed is None and created is not None and created.date() > slot.date():
         slot = occurrence(period + 1)
     return slot, f"{kind}:{slot.isoformat()}"
 
@@ -116,7 +116,7 @@ def monthly_weekday_schedule(now, config, created, completed_token=None):
 def multiweek_schedule(now, config, created, completed_token=None):
     """Use the explicit first occurrence as the phase of a multi-week cycle."""
     interval = int(config["week_interval"])
-    if not 2 <= interval <= 120:
+    if not 1 <= interval <= 120:
         raise ValueError("Invalid weekly interval")
     first = date.fromisoformat(config["week_first_date"])
     if first.weekday() != int(config["weekday"]):
