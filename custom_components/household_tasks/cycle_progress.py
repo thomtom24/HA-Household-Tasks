@@ -20,7 +20,24 @@ def cycle_start_date(config, due):
                 return None
             start = end - timedelta(days=interval)
         elif kind == "weekly":
-            start = end - timedelta(days=7)
+            interval = int(config.get("week_interval", 1))
+            if not 1 <= interval <= 120:
+                return None
+            start = end - timedelta(weeks=interval)
+        elif kind == "monthly_weekday":
+            year, month0 = divmod(end.year * 12 + end.month - 2, 12)
+            month = month0 + 1
+            weekday = int(config["month_weekday"])
+            ordinal = config["month_ordinal"]
+            if not 0 <= weekday <= 6:
+                return None
+            if ordinal == "last":
+                last = monthrange(year, month)[1]
+                day = last - (date(year, month, last).weekday() - weekday) % 7
+            else:
+                index = ("first", "second", "third", "fourth").index(ordinal)
+                day = 1 + (weekday - date(year, month, 1).weekday()) % 7 + 7 * index
+            start = date(year, month, day)
         elif kind in ("monthly", "yearly"):
             interval = int(config.get("schedule_interval", 1))
             if interval < 1:
