@@ -196,7 +196,7 @@ class HouseholdTasksCard extends HTMLElement {
     };
     if(this.filter==='upcoming' && visible.length<upcoming.length) regions.content += `<small>Showing ${visible.length} of ${upcoming.length} tasks</small>`;
     const structure = JSON.stringify([this.upcomingCount>0&&![3,5,10,15,20].includes(this.upcomingCount)?this.upcomingCount:0,this.compact,this.config.show_title!==false,this.config.show_tabs!==false,this.config.show_filters!==false,this.config.show_layout_toggle!==false]);
-    const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button id="layout-toggle" class="layout-toggle" aria-label="Switch layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
+    const markup = `<ha-card><div class="wrap ${this.compact?'compact':''}"><div class="heading">${this.config.show_title!==false?'<h2>'+regions.title+'</h2>':''}${this.config.show_layout_toggle!==false?'<button id="layout-toggle" class="layout-toggle" aria-label="Switch to '+(this.compact?'standard':'compact')+' layout" title="Switch layout">'+(this.compact?'▤':'☰')+'</button>':''}</div>
       <div class="tabs" ${this.config.show_tabs===false?'hidden':''}>${regions.tabs}</div>
       ${this.config.show_filters===false?'':this.filter === 'upcoming' ? `<div class="range-filter"><div class="filter-group"><label for="upcoming-range">Due within</label>
       <select id="upcoming-range" aria-label="Upcoming task time range">
