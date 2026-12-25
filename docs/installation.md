@@ -116,6 +116,8 @@ history_range: "30"
 | `upcoming_range` | `"7"`, `"14"`, `"month"`, `"all"` | `"all"` |
 | `history_range` | `"7"`, `"14"`, `"30"`, `"90"`, `"all"` | `"30"` |
 
+Enable **Hide card when empty** in the card editor (YAML: `hide_when_empty: true`) if you prefer not to see an empty card. With tabs disabled, the card hides when its fixed view has no matching tasks or activity. With tabs enabled, all views must be empty. It automatically returns when there is something to display; warnings and edit previews remain visible. The setting defaults to off.
+
 The dropdowns in the card change the displayed range temporarily without changing the saved configuration or task schedules. History is limited to the events exposed by each task status sensor (up to 20 per task); “All available” does not retrieve older Recorder data.
 
 ## Verify the installation
