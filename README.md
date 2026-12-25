@@ -109,6 +109,7 @@ For step-by-step instructions, an example task, YAML resource setup, upgrade/rol
 | `title` | Card heading | Household Tasks |
 | `upcoming_range` | `"7"`, `"14"`, `"30"`, `"all"` | `"all"` |
 | `upcoming_count` | 0 (All), or 1–1000 | 0 |
+| `hide_when_empty` | `true`, `false` | `false` |
 | `history_events` | `all`, `opened`, `closed` | `all` |
 | `history_range` | `"7"`, `"14"`, `"30"`, `"90"`, `"all"` | `"30"` |
 
@@ -125,6 +126,8 @@ history_range: "30"
 - **Upcoming:** closed tasks with a known future due date; sensor-triggered tasks may not have one. The time range is a forward-looking filter, not a change to task schedules.
 - **History:** available activity across configured tasks, newest first, filtered by local calendar days or all available history (up to 20 exposed events per task). Manual and early completions include the recorded HA account display name when available. Older records and actions without an identifiable user show “No user recorded”.
 - **Warnings:** affected task names and diagnostic messages appear on every tab, including for closed tasks.
+
+Enable **Hide card when empty** (`hide_when_empty: true` in YAML) to hide an empty card until it has matching tasks or activity again. With navigation tabs visible, the card only hides when all three views are empty; for an individual view, disable navigation tabs with `show_tabs: false`. Diagnostic warnings always keep the card visible, as does dashboard edit/preview mode. This setting is off by default, retaining the normal empty-state message.
 
 The two dropdowns override their respective configured defaults temporarily and independently. Calendar dates use Home Assistant's configured time zone. The card uses existing stored task history, not a new history database.
 

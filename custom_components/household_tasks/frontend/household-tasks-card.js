@@ -30,14 +30,36 @@ class HouseholdTasksCard extends HTMLElement {
     this.render();
   }
   set hass(hass) { this._hass = hass; this.render(); }
-  static getStubConfig() { return { title: 'Household Tasks', upcoming_range: 'all', history_range: '30', history_events:'all', layout:'standard', default_view:'open', show_title:true, show_tabs:true, show_buttons:true, show_filters:true, show_layout_toggle:true, upcoming_count:0 }; }
+  // HA may detach hidden cards in newer dashboard layouts. Keep receiving
+  // state changes so an empty card can automatically reappear.
+  get connectedWhileHidden() { return true; }
+  set preview(value) {
+    if (this._preview !== (value === true)) { this._preview = value === true; this.render(); }
+  }
+  get preview() { return this._preview === true; }
+  // Older frontend versions use editMode rather than preview.
+  set editMode(value) {
+    if (this._editMode !== (value === true)) { this._editMode = value === true; this.render(); }
+  }
+  get editMode() { return this._editMode === true; }
+  updateVisibility(hidden) {
+    if (this.hidden === hidden) return;
+    this.style.display = hidden ? 'none' : '';
+    this.hidden = hidden;
+    // Match Home Assistant's native empty/conditional card behaviour so the
+    // surrounding dashboard can reclaim the space and restore it later.
+    this.dispatchEvent(new CustomEvent('card-visibility-changed', {
+      detail:{value:!hidden}, bubbles:true, composed:true
+    }));
+  }
+  static getStubConfig() { return { title: 'Household Tasks', upcoming_range: 'all', history_range: '30', history_events:'all', layout:'standard', default_view:'open', show_title:true, show_tabs:true, show_buttons:true, show_filters:true, show_layout_toggle:true, hide_when_empty:false, upcoming_count:0 }; }
   static getConfigForm() {
     return {
       schema: [
         {name:'title', selector:{text:{}}},
         {name:'layout', selector:{select:{options:[{value:'standard',label:'Standard'},{value:'compact',label:'Compact'}]}}},
         {name:'default_view', selector:{select:{options:[{value:'open',label:'Open'},{value:'upcoming',label:'Upcoming'},{value:'history',label:'History'}]}}},
-        ...['show_title','show_tabs','show_buttons','show_filters','show_layout_toggle'].map(name=>({name,selector:{boolean:{}}})),
+        ...['show_title','show_tabs','show_buttons','show_filters','show_layout_toggle','hide_when_empty'].map(name=>({name,selector:{boolean:{}}})),
         {name:'upcoming_count',selector:{number:{min:0,max:1000,step:1,mode:'box'}}},
         {name:'upcoming_range', selector:{select:{options:[
           {value:'7',label:'7 days'}, {value:'14',label:'14 days'},
@@ -49,7 +71,7 @@ class HouseholdTasksCard extends HTMLElement {
           {value:'30',label:'30 days'}, {value:'90',label:'90 days'}, {value:'all',label:'All available'}
         ]}}}
       ],
-      computeLabel: field => ({upcoming_range:'Default upcoming time range',history_range:'Default history time range',history_events:'Default history event filter',title:'Title',layout:'Default layout',default_view:'Default or fixed view',show_title:'Show title',show_tabs:'Show navigation tabs',show_buttons:'Show completion controls',show_filters:'Show filters',show_layout_toggle:'Show layout toggle',upcoming_count:'Maximum upcoming tasks (0 = unlimited)'})[field.name]
+      computeLabel: field => ({upcoming_range:'Default upcoming time range',history_range:'Default history time range',history_events:'Default history event filter',title:'Title',layout:'Default layout',default_view:'Default or fixed view',show_title:'Show title',show_tabs:'Show navigation tabs',show_buttons:'Show completion controls',show_filters:'Show filters',show_layout_toggle:'Show layout toggle',hide_when_empty:'Hide card when empty',upcoming_count:'Maximum upcoming tasks (0 = unlimited)'})[field.name]
     };
   }
   async completeTask(button, entry, early) {
@@ -70,6 +92,7 @@ class HouseholdTasksCard extends HTMLElement {
     }
   }
   getCardSize() {
+    if (this.hidden) return 0;
     const height = this.getBoundingClientRect?.().height;
     return height > 0 ? Math.max(1, Math.ceil(height / 50)) : 5;
   }
@@ -109,7 +132,8 @@ class HouseholdTasksCard extends HTMLElement {
       const p = dateParts(date);
       return Date.UTC(Number(p.year), Number(p.month)-1, Number(p.day)) / 86400000;
     };
-    const history = this.filter === 'history' ? tasks.flatMap(t=>t.history.filter(event=>{
+    const checkAllViews = this.config.hide_when_empty === true && this.config.show_tabs !== false;
+    const history = (this.filter === 'history' || checkAllViews) ? tasks.flatMap(t=>t.history.filter(event=>{
       if (typeof event?.action !== 'string' || typeof event.at !== 'string') return false;
       if (this.historyEvents === 'opened' && !['opened','reopened'].includes(event.action)) return false;
       if (this.historyEvents === 'closed' && !['completed','completed_early','auto_completed'].includes(event.action)) return false;
@@ -135,7 +159,15 @@ class HouseholdTasksCard extends HTMLElement {
       return !Number.isNaN(due.getTime()) && due > now &&
         (this.upcomingRange === 'all' || dayNumber(due) <= endOfRange.getTime()/86400000);
     }).sort((a,b) => new Date(a.due) - new Date(b.due));
-    const visible = this.filter === 'upcoming' ? (this.upcomingCount > 0 ? upcoming.slice(0,this.upcomingCount) : upcoming) : tasks.filter(t=>t.state === 'open' || t.historyInvalid);
+    const openTasks = tasks.filter(t=>t.state === 'open' || t.historyInvalid);
+    const visible = this.filter === 'upcoming' ? (this.upcomingCount > 0 ? upcoming.slice(0,this.upcomingCount) : upcoming) : openTasks;
+    const hasEntries = checkAllViews
+      ? openTasks.length > 0 || upcoming.length > 0 || history.length > 0
+      : this.filter === 'history' ? history.length > 0 : visible.length > 0;
+    // Don't lose access to other tabs or hide warnings. Keep the card visible
+    // while editing, even if there is currently nothing to display.
+    const hideCard = this.config.hide_when_empty === true && !this.preview &&
+      !this.editMode && !hasEntries && errors.length === 0;
     const formatDateTime = date => {
       const locale = this._hass.locale || {};
 
@@ -228,7 +260,7 @@ class HouseholdTasksCard extends HTMLElement {
       .filter-group{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;max-width:100%}.filter-group label{white-space:nowrap}.range-filter label{font-size:13px;color:var(--secondary-text-color)}
       .range-filter select{background:var(--card-background-color);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:8px;padding:7px 10px;font:inherit}
       .task button{flex-shrink:0;min-height:44px}button:focus-visible,select:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}@media(max-width:420px){.task{flex-wrap:wrap}.task button{width:100%}}.task button:disabled{opacity:.55;cursor:default}.health-alert,.warning{color:var(--warning-color,#c77b00)}.health-alert ul{margin:6px 0 0;padding-inline-start:20px}.health-alert li{margin:4px 0;overflow-wrap:anywhere}.health-alert{margin:8px 0;padding:8px;border:1px solid currentColor;border-radius:8px;font-size:13px}small{display:block;color:var(--secondary-text-color);margin-top:4px}</style>`;
-    if (markup === this._lastMarkup) return;
+    if (markup === this._lastMarkup) { this.updateVisibility(hideCard); return; }
     const focused = this.shadowRoot.activeElement;
     const focusKey = focused?.dataset ? ['tab','complete','early'].find(key => focused.dataset[key] !== undefined) : undefined;
     const focusValue = focusKey ? focused.dataset[focusKey] : undefined;
@@ -294,6 +326,7 @@ class HouseholdTasksCard extends HTMLElement {
       Array.from(this.shadowRoot.querySelectorAll('[data-' + focusKey + ']'))
         .find(element => element.dataset[focusKey] === focusValue) : null;
     if (replacement && replacement !== focused && !replacement.disabled) replacement.focus?.({preventScroll:true});
+    this.updateVisibility(hideCard);
   }
 }
 if (!customElements.get?.('household-tasks-card')) customElements.define('household-tasks-card',HouseholdTasksCard);

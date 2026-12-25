@@ -11,6 +11,7 @@ const encoded = '&lt;/style&gt;&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &a
 function fixture(attributes = {}, config = {}, state = 'open') {
   let Card;
   const calls = [];
+  const visibilityEvents = [];
   const buttons = { '[data-tab]': [], '[data-complete]': [], '[data-early]': [] };
   const range = {}, historyRange = {};
   const root = {
@@ -19,7 +20,13 @@ function fixture(attributes = {}, config = {}, state = 'open') {
     querySelector: selector => selector === '#upcoming-range' ? range : selector === '#history-range' ? historyRange : null,
   };
   const sandbox = {
-    HTMLElement: class { attachShadow() { this.shadowRoot = root; } },
+    HTMLElement: class {
+      hidden = false;
+      style = {};
+      attachShadow() { this.shadowRoot = root; }
+      dispatchEvent(event) { visibilityEvents.push(event); }
+    },
+    CustomEvent: class { constructor(type, options) { this.type = type; Object.assign(this, options); } },
     customElements: { define: (_, cls) => { Card = cls; } },
     window: {},
     navigator: { language: 'en-GB' },
@@ -44,7 +51,7 @@ function fixture(attributes = {}, config = {}, state = 'open') {
     },
     callService: async (...args) => { calls.push(args); },
   };
-  return { card, root, buttons, range, historyRange, calls, sandbox };
+  return { card, root, buttons, range, historyRange, calls, sandbox, visibilityEvents };
 }
 
 test('hostile dashboard title is rendered as escaped text', () => {
@@ -422,4 +429,90 @@ test('history event filter selects opening or completion events independently', 
   assert.ok(entries().includes('Skipped'));
   assert.ok(entries().includes('Manual actor'));
   assert.ok(entries().includes('Opened'));
+});
+
+test('empty cards remain visible by default and when explicitly disabled', () => {
+  for (const config of [{}, {hide_when_empty:false}]) {
+    const {card,root,visibilityEvents} = fixture({}, config, 'closed');
+    assert.equal(card.hidden, false);
+    assert.ok(root.innerHTML.includes('No tasks in this view.'));
+    assert.equal(visibilityEvents.length,0);
+    assert.equal(card.constructor.getStubConfig().hide_when_empty,false);
+    assert.ok(card.constructor.getConfigForm().schema.some(field=>field.name==='hide_when_empty'));
+  }
+});
+
+test('fixed open card hides when empty and reappears as tasks open', () => {
+  const {card,root,visibilityEvents} = fixture({}, {hide_when_empty:true,show_tabs:false}, 'closed');
+  const setState = state => {
+    const entity=card._hass.states['sensor.test_status'];
+    card.hass={...card._hass,states:{'sensor.test_status':{...entity,state}}};
+  };
+  assert.equal(card.hidden,true);
+  assert.equal(card.style.display,'none');
+  assert.equal(card.getCardSize(),0);
+  assert.equal(card.connectedWhileHidden,true);
+  assert.equal(visibilityEvents[0].type,'card-visibility-changed');
+  assert.equal(visibilityEvents[0].detail.value,false);
+  assert.equal(visibilityEvents[0].bubbles,true);
+  assert.equal(visibilityEvents[0].composed,true);
+  setState('open');
+  assert.equal(card.hidden,false);
+  assert.equal(card.style.display,'');
+  assert.ok(root.innerHTML.includes('Test task'));
+  assert.equal(visibilityEvents[1].detail.value,true);
+  setState('closed');
+  assert.equal(card.hidden,true);
+  setState('closed');
+  assert.equal(visibilityEvents.length,3);
+  card.setConfig({hide_when_empty:false,show_tabs:false});
+  assert.equal(card.hidden,false);
+  assert.ok(root.innerHTML.includes('No tasks in this view.'));
+});
+
+test('fixed upcoming card hides when no dates match the configured range', () => {
+  const {card,root}=fixture({}, {hide_when_empty:true,show_tabs:false,default_view:'upcoming',upcoming_range:'7'}, 'closed');
+  assert.equal(card.hidden,true);
+  card.setConfig({hide_when_empty:true,show_tabs:false,default_view:'upcoming',upcoming_range:'all'});
+  assert.equal(card.hidden,false);
+  assert.ok(root.innerHTML.includes('Test task'));
+});
+
+test('fixed history card respects the selected history event filter', () => {
+  const at=new Date(Date.now()-3600000).toISOString();
+  const {card,root}=fixture({history:[{action:'completed',at}]},{hide_when_empty:true,show_tabs:false,default_view:'history',history_events:'opened'},'closed');
+  assert.equal(card.hidden,true);
+  card.setConfig({hide_when_empty:true,show_tabs:false,default_view:'history',history_events:'closed'});
+  assert.equal(card.hidden,false);
+  assert.ok(root.innerHTML.includes('Completed'));
+});
+
+test('tabbed card remains available if another view contains entries', () => {
+  const {card}=fixture({}, {hide_when_empty:true,upcoming_range:'all'}, 'closed');
+  assert.equal(card.filter,'open');
+  assert.equal(card.hidden,false); // upcoming task exists
+  const task=card._hass.states['sensor.test_status'];
+  const setAttributes=attributes=>{card.hass={...card._hass,states:{'sensor.test_status':{...task,attributes:{...task.attributes,...attributes}}}};};
+  setAttributes({due:null,history:[{action:'completed',at:new Date(Date.now()-3600000).toISOString()}]});
+  assert.equal(card.hidden,false); // activity exists in history
+  setAttributes({due:null,history:[]});
+  assert.equal(card.hidden,true);
+});
+
+test('diagnostic warnings and dashboard edit previews are never hidden', () => {
+  const {card}=fixture({due:null,entity_warnings:['Missing source']},{hide_when_empty:true,show_tabs:false},'closed');
+  assert.equal(card.hidden,false);
+  const task=card._hass.states['sensor.test_status'];
+  card.hass={...card._hass,states:{'sensor.test_status':{...task,attributes:{...task.attributes,entity_warnings:[]}}}};
+  assert.equal(card.hidden,true);
+  card.preview=true;
+  assert.equal(card.hidden,false);
+  card.preview=false;
+  assert.equal(card.hidden,true);
+  card.editMode=true;
+  assert.equal(card.hidden,false);
+  card.editMode=false;
+  assert.equal(card.hidden,true);
+  card.hass={...card._hass,states:{...card._hass.states,'sensor.renamed_errors':{state:'1',attributes:{household_tasks_error_summary:true,errors:[{task_name:'Another task',warnings:['Missing dependency']}]}}}};
+  assert.equal(card.hidden,false);
 });
